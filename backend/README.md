@@ -4,7 +4,7 @@ Requires Node.js 20+ and MongoDB. From this directory:
 
 ```powershell
 Copy-Item .env.example .env
-# Edit .env: MongoDB URI, admin password, agent token, UPI_ID and UPI_NAME
+# Replace the placeholder password and token; set UPI_ID if UPI payments are accepted.
 npm install
 npm run dev
 ```
@@ -16,4 +16,9 @@ Start MongoDB before starting the API.
 
 API: `http://localhost:8080/api`
 
-Do not expose the upload directory publicly. Use HTTPS in deployment and change all default secrets.
+The backend binds to `0.0.0.0` and uses Render's `PORT` when deployed. Set production
+`MONGODB_URI`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `PRINT_AGENT_TOKEN`, and both exact
+frontend origins. Production rejects missing or placeholder credentials.
+
+Do not expose the upload directory publicly. Use HTTPS in deployment and keep production
+secrets in Render environment variables, never in the repository.

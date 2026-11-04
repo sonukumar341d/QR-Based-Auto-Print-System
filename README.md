@@ -62,7 +62,7 @@ Open a third PowerShell:
 cd print-agent
 npm ci
 $env:QRPRINT_API="http://localhost:8080/api"
-$env:PRINT_AGENT_TOKEN="same-token-as-backend"
+$env:PRINT_AGENT_TOKEN = Read-Host "Enter the backend PRINT_AGENT_TOKEN"
 $env:PRINT_QUEUE="Canon G2030 series"
 npm start
 ```
@@ -86,3 +86,51 @@ Set `UPI_ID` and `UPI_NAME` in `backend/.env`. UPI receipt is verified manually 
 4. After approval, the order becomes Ready to print. Admin clicks Print now to send it to the local print agent.
 
 UPI QR payment is manual verification; this project does not receive automatic bank confirmation. Never approve a UPI order until you verify the credit in your own UPI/bank app.
+
+## Deploy to Render
+
+The root `render.yaml` defines three services:
+
+| Service | Root directory | Build command | Start / publish |
+| --- | --- | --- | --- |
+| Backend Web Service | `backend` | `npm install` | `npm start` |
+| Admin Static Site | `frontend/admin` | none | `.` |
+| Customer Static Site | `frontend/customer` | none | `.` |
+
+Deploy the Blueprint, then set the backend's `MONGODB_URI`, `ADMIN_USERNAME`,
+`ADMIN_PASSWORD`, and `PRINT_AGENT_TOKEN` in Render. The password must be at least
+12 characters; the agent token must be a unique random value of at least 32 characters.
+Do not use the placeholders in `backend/.env.example`.
+
+The Blueprint uses service names `sonu-cyber-qr-print-api`,
+`sonu-cyber-qr-print-admin`, and `sonu-cyber-qr-print-customer`. The two frontends are
+configured to call `https://sonu-cyber-qr-print-api.onrender.com/api`; the backend CORS
+allowlist and `SHOP_PUBLIC_URL` use the corresponding frontend service URLs. If Render
+requires different service names, update both frontend `config.js` API URLs and the
+backend's `FRONTEND_ORIGIN` / `SHOP_PUBLIC_URL` values to match.
+
+The backend Blueprint attaches a 1 GB persistent disk at `/var/data` and stores uploads
+under `/var/data/private-uploads`, so print files survive backend restarts and deploys.
+Render persistent disks require a paid Web Service plan; review Render's current pricing
+before deploying. Connect a MongoDB service (for example MongoDB Atlas) and set its
+connection string as `MONGODB_URI`; URL-encode special characters in credentials.
+
+Also set `UPI_ID` and `UPI_NAME` if accepting UPI. `FRONTEND_ORIGIN` must contain the
+exact admin and customer site origins, separated by a comma. Render supplies `PORT`.
+Check `GET https://<backend-host>/api/health` after deploy.
+
+### Connect the Windows print agent to Render
+
+Run the print agent only on the shop's Windows PC, not on Render. In a PowerShell window:
+
+```powershell
+cd print-agent
+npm ci
+$env:QRPRINT_API="https://sonu-cyber-qr-print-api.onrender.com/api"
+$env:PRINT_AGENT_TOKEN = Read-Host "Enter the Render PRINT_AGENT_TOKEN"
+$env:PRINT_QUEUE="<exact Windows printer queue name>"
+npm start
+```
+
+For local development use `http://localhost:8080/api`. The remote connection must use
+HTTPS. Keep `PRINT_AGENT_TOKEN` private; never include it in frontend files or Git.

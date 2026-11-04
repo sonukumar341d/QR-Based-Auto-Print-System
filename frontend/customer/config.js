@@ -1,13 +1,12 @@
 (function () {
+  const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
   const configuredBase =
-    (window.QRPRINT_CONFIG && window.QRPRINT_CONFIG.API_BASE) || window.QRPRINT_API;
-  const fallbackBase =
-    window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-      ? 'http://localhost:8080/api'
-      : `${window.location.origin}/api`;
+    window.QRPRINT_API ||
+    (window.QRPRINT_CONFIG && window.QRPRINT_CONFIG.API_BASE) ||
+    (isLocal ? 'http://localhost:8080/api' : 'https://sonu-cyber-qr-print-api.onrender.com/api');
 
   window.QRPRINT_CONFIG = {
-    API_BASE: (configuredBase || fallbackBase).replace(/\/$/, ''),
+    API_BASE: configuredBase.replace(/\/+$/, ''),
     CURRENCY: 'INR',
   };
 })();

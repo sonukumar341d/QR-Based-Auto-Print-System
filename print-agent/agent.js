@@ -2,10 +2,25 @@ const axios = require('axios');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { URL } = require('url');
 const { print } = require('pdf-to-printer');
-const API = (process.env.QRPRINT_API || 'http://localhost:8080/api').replace(/\/$/, '');
-const TOKEN = process.env.PRINT_AGENT_TOKEN || 'CHANGE_THIS';
+const configuredApi = process.env.QRPRINT_API || 'http://localhost:8080/api';
+const TOKEN = process.env.PRINT_AGENT_TOKEN;
 const PRINTER = process.env.PRINT_QUEUE || undefined;
+const apiUrl = new URL(configuredApi);
+if (
+  (apiUrl.protocol !== 'https:' && !['localhost', '127.0.0.1', '::1'].includes(apiUrl.hostname)) ||
+  apiUrl.username ||
+  apiUrl.password
+) {
+  throw new Error('QRPRINT_API must use HTTPS except for a local development URL.');
+}
+if (!TOKEN || TOKEN === 'CHANGE_THIS' || TOKEN.startsWith('REPLACE_WITH_') || TOKEN.length < 32) {
+  throw new Error(
+    'Set PRINT_AGENT_TOKEN to the same unique token (at least 32 characters) as the backend.',
+  );
+}
+const API = configuredApi.replace(/\/+$/, '');
 const headers = { 'X-Agent-Token': TOKEN };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

@@ -1,11 +1,15 @@
 const path = require('path');
+const frontendOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:5500')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean)
+  .map((origin) => new URL(origin).origin);
+
 module.exports = {
   port: Number(process.env.PORT || 8080),
   mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/qrprint',
-  frontendOrigins: (process.env.FRONTEND_ORIGIN || 'http://localhost:5500')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean),
+  frontendOrigins,
+  production: process.env.NODE_ENV === 'production',
   shopName: process.env.SHOP_NAME || 'My Print Shop',
   shopPublicUrl: process.env.SHOP_PUBLIC_URL || 'http://localhost:5500/customer/',
   uploadDir: path.resolve(process.env.UPLOAD_DIR || './private-uploads'),

@@ -55,9 +55,9 @@
         <section class="panel">
           <h2>Pricing (₹ / impression)</h2>
           <div class="prices">
-            <label>B&W <input id="bw" type="number" step=".5" /></label
-            ><label>Colour <input id="color" type="number" step=".5" /></label
-            ><label>Minimum <input id="minimum" type="number" step=".5" /></label>
+            <label>B&W <input id="bw" type="number" min="0" step=".5" required /></label
+            ><label>Colour <input id="color" type="number" min="0" step=".5" required /></label
+            ><label>Minimum <input id="minimum" type="number" min="0" step=".5" required /></label>
           </div>
           <button id="save" type="button">Save pricing</button>
           <p id="saved" role="status"></p>
@@ -69,6 +69,7 @@
         </section>
       </div>
     </main>
-    <script src="app.js?v=6"></script>
+    <script src="config.js?v=1"></script>
+    <script src="app.js?v=7"></script>
   </body>
 </html>

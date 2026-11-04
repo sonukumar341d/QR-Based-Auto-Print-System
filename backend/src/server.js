@@ -220,7 +220,15 @@ admin.get('/pricing', async (req, res, next) => {
 admin.put('/pricing', async (req, res, next) => {
   try {
     const { bw, color, minimum } = req.body;
-    if ([bw, color, minimum].some((v) => !Number.isFinite(Number(v)) || Number(v) < 0))
+    if (
+      [bw, color, minimum].some(
+        (value) =>
+          value == null ||
+          String(value).trim() === '' ||
+          !Number.isFinite(Number(value)) ||
+          Number(value) < 0,
+      )
+    )
       return res.status(400).json({ message: 'Prices must be non-negative numbers' });
     const p = await Pricing.findByIdAndUpdate(
       'default',
@@ -242,14 +250,50 @@ api.use('/admin', admin);
 app.use('/api', api);
 app.use((err, req, res, next) => {
   console.error(err);
-  const status = err instanceof multer.MulterError ? 413 : 400;
-  res.status(status).json({ message: err.message || 'Server error' });
+  if (err instanceof multer.MulterError) {
+    const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    return res.status(status).json({ message: err.message || 'Invalid upload.' });
+  }
+  const status =
+    Number.isInteger(err.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
+  res.status(status).json({ message: status === 500 ? 'Internal server error.' : err.message });
 });
+
+function validateConfig() {
+  if (!Number.isInteger(cfg.port) || cfg.port < 1 || cfg.port > 65535)
+    throw new Error('PORT must be an integer between 1 and 65535.');
+  if (!Number.isFinite(cfg.maxFileMb) || cfg.maxFileMb <= 0)
+    throw new Error('MAX_FILE_MB must be a positive number.');
+  if (cfg.production) {
+    const required = ['MONGODB_URI', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'PRINT_AGENT_TOKEN'];
+    const missing = required.filter((name) => !process.env[name]);
+    if (missing.length)
+      throw new Error(`Missing required production environment variables: ${missing.join(', ')}`);
+    if (
+      cfg.adminPassword === 'CHANGE_THIS' ||
+      cfg.adminPassword.startsWith('REPLACE_WITH_') ||
+      cfg.adminPassword.length < 12
+    )
+      throw new Error('ADMIN_PASSWORD must be a unique password with at least 12 characters.');
+    if (
+      cfg.agentToken === 'CHANGE_THIS' ||
+      cfg.agentToken.startsWith('REPLACE_WITH_') ||
+      cfg.agentToken.length < 32
+    )
+      throw new Error('PRINT_AGENT_TOKEN must be a unique token with at least 32 characters.');
+    if (cfg.frontendOrigins.length < 2)
+      throw new Error(
+        'Set FRONTEND_ORIGIN to both deployed frontend origins, separated by commas.',
+      );
+  }
+}
+
 async function start() {
+  validateConfig();
   await fs.promises.mkdir(cfg.uploadDir, { recursive: true });
   await mongoose.connect(cfg.mongoUri);
-  app.listen(cfg.port, () =>
-    console.log(`QR Auto Print API running on http://localhost:${cfg.port}`),
+  app.listen(cfg.port, '0.0.0.0', () =>
+    console.log(`QR Auto Print API listening on 0.0.0.0:${cfg.port}`),
   );
 }
 start().catch((e) => {
