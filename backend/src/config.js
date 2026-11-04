@@ -1,9 +1,14 @@
 const path = require('path');
-const frontendOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:5500')
-  .split(',')
+const frontendOrigins = [
+  'https://qr-based-auto-print-frontend.onrender.com',
+  'http://localhost:5500',
+  'http://127.0.0.1:5500',
+  ...(process.env.FRONTEND_ORIGIN || '').split(','),
+]
   .map((origin) => origin.trim())
   .filter(Boolean)
-  .map((origin) => new URL(origin).origin);
+  .map((origin) => new URL(origin).origin)
+  .filter((origin, index, origins) => origins.indexOf(origin) === index);
 
 module.exports = {
   port: Number(process.env.PORT || 8080),
