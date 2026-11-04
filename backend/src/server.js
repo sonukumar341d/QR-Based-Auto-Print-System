@@ -1,0 +1,262 @@
+const fs = require('fs');
+const path = require('path');
+const backendEnv = path.resolve(__dirname, '../.env');
+const rootEnv = path.resolve(__dirname, '../../.env');
+require('dotenv').config({ path: fs.existsSync(backendEnv) ? backendEnv : rootEnv });
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const multer = require('multer');
+const rateLimit = require('express-rate-limit');
+const mongoose = require('mongoose');
+const cfg = require('./config');
+const { PrintOrder, PrintJob, Pricing } = require('./models');
+const { adminAuth, agentAuth } = require('./security');
+const svc = require('./services');
+
+const app = express();
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(
+  cors({
+    origin: cfg.frontendOrigins,
+    methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Agent-Token'],
+  }),
+);
+app.use(express.json({ limit: '1mb' }));
+app.use(rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }));
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: cfg.maxFileMb * 1024 * 1024, files: 1 },
+});
+const api = express.Router();
+
+api.get('/health', (req, res) => res.json({ ok: true, service: 'qr-auto-print-node' }));
+api.get('/public/config', (req, res) =>
+  res.json({
+    shopName: cfg.shopName,
+    upiId: cfg.upiId,
+    upiName: cfg.upiName,
+    shopUrl: cfg.shopPublicUrl,
+  }),
+);
+api.get('/public/qr.png', async (req, res, next) => {
+  try {
+    res.type('png').send(await svc.qrPng());
+  } catch (e) {
+    next(e);
+  }
+});
+api.get('/public/upi-qr', async (req, res, next) => {
+  try {
+    res.type('png').send(await svc.upiQrPng(req.query.amount, req.query.orderId));
+  } catch (e) {
+    next(e);
+  }
+});
+api.post('/orders/quote', upload.single('file'), async (req, res, next) => {
+  try {
+    res.json(await svc.createQuote(req.file, req.body));
+  } catch (e) {
+    next(e);
+  }
+});
+api.get('/orders/:id', async (req, res, next) => {
+  try {
+    const o = await PrintOrder.findById(req.params.id).select(
+      '-storedName -razorpayPaymentId -razorpayOrderId',
+    );
+    if (!o) return res.status(404).json({ message: 'Order not found' });
+    res.json({
+      orderId: o.id,
+      paymentStatus: o.paymentStatus,
+      printStatus: o.printStatus,
+      amount: o.amount,
+      filename: o.filename,
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+api.post('/orders/submit/:id', async (req, res, next) => {
+  try {
+    res.json(await svc.submitOrder(req.params.id, req.body));
+  } catch (e) {
+    next(e);
+  }
+});
+
+// Local agent endpoints: the PC makes outbound requests; no public printer port is opened.
+const agent = express.Router();
+agent.use(agentAuth);
+agent.get('/jobs/next', async (req, res, next) => {
+  try {
+    const job = await PrintJob.findOneAndUpdate(
+      { status: 'QUEUED' },
+      {
+        $set: { status: 'PRINTING', claimedAt: new Date(), claimedBy: 'local-agent' },
+        $inc: { attempts: 1 },
+      },
+      { new: true, sort: { createdAt: 1 } },
+    );
+    if (!job) return res.json({ available: false });
+    const order = await PrintOrder.findById(job.orderId);
+    if (!order) {
+      job.status = 'FAILED';
+      await job.save();
+      return res.json({ available: false });
+    }
+    order.printStatus = 'PRINTING';
+    await order.save();
+    res.json({
+      available: true,
+      jobId: String(job._id),
+      orderId: String(order._id),
+      copies: order.copies,
+      printType: order.printType,
+      sides: order.sides,
+      pageRange: order.pageRange,
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+agent.get('/jobs/:id/file', async (req, res, next) => {
+  try {
+    const job = await PrintJob.findById(req.params.id);
+    if (!job || job.status !== 'PRINTING')
+      return res.status(404).json({ message: 'Active print job not found' });
+    const order = await PrintOrder.findById(job.orderId);
+    if (!order) return res.sendStatus(404);
+    const file = path.join(cfg.uploadDir, order.storedName);
+    if (!fs.existsSync(file)) return res.sendStatus(404);
+    res.type('pdf').download(file, 'print.pdf');
+  } catch (e) {
+    next(e);
+  }
+});
+agent.post('/jobs/:id/result', async (req, res, next) => {
+  try {
+    const job = await PrintJob.findById(req.params.id);
+    if (!job) return res.sendStatus(404);
+    if (job.status === 'PRINTED') return res.json({ updated: true, duplicate: true });
+    const order = await PrintOrder.findById(job.orderId);
+    const ok = req.body.success === true;
+    job.status = ok ? 'PRINTED' : 'FAILED';
+    job.completedAt = new Date();
+    await job.save();
+    if (order) {
+      order.printStatus = ok ? 'PRINTED' : 'PRINT_FAILED';
+      order.failureReason = String(req.body.message || '').slice(0, 500);
+      if (ok) order.printedAt = new Date();
+      await order.save();
+    }
+    res.json({ updated: true });
+  } catch (e) {
+    next(e);
+  }
+});
+api.use('/agent', agent);
+
+// Admin routes
+const admin = express.Router();
+admin.use(adminAuth);
+admin.get('/dashboard', async (req, res, next) => {
+  try {
+    const [totalOrders, pending, failed, completed, paid] = await Promise.all([
+      PrintOrder.countDocuments({ customerSubmitted: true }),
+      PrintOrder.countDocuments({ printStatus: 'AWAITING_APPROVAL' }),
+      PrintOrder.countDocuments({ printStatus: 'PRINT_FAILED' }),
+      PrintOrder.countDocuments({ printStatus: 'PRINTED' }),
+      PrintOrder.aggregate([
+        { $match: { paymentStatus: { $in: ['PAID', 'CASH_PAID'] } } },
+        { $group: { _id: null, total: { $sum: '$amount' } } },
+      ]),
+    ]);
+    res.json({ totalOrders, pending, failed, completed, revenueRecent: paid[0]?.total || 0 });
+  } catch (e) {
+    next(e);
+  }
+});
+admin.get('/orders', async (req, res, next) => {
+  try {
+    res.json(
+      await PrintOrder.find({ customerSubmitted: true })
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .select('-storedName -razorpayPaymentId -razorpayOrderId'),
+    );
+  } catch (e) {
+    next(e);
+  }
+});
+admin.post('/orders/:id/approve', async (req, res, next) => {
+  try {
+    const o = await svc.approveOrder(req.params.id);
+    res.json({ ok: true, paymentStatus: o.paymentStatus, printStatus: o.printStatus });
+  } catch (e) {
+    next(e);
+  }
+});
+admin.post('/orders/:id/print', async (req, res, next) => {
+  try {
+    const o = await svc.queueManualPrint(req.params.id);
+    res.json({
+      ok: true,
+      message: 'Print job added to the queue.',
+      printStatus: o.printStatus,
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+admin.get('/pricing', async (req, res, next) => {
+  try {
+    res.json(await svc.getPricing());
+  } catch (e) {
+    next(e);
+  }
+});
+admin.put('/pricing', async (req, res, next) => {
+  try {
+    const { bw, color, minimum } = req.body;
+    if ([bw, color, minimum].some((v) => !Number.isFinite(Number(v)) || Number(v) < 0))
+      return res.status(400).json({ message: 'Prices must be non-negative numbers' });
+    const p = await Pricing.findByIdAndUpdate(
+      'default',
+      { _id: 'default', bw: Number(bw), color: Number(color), minimum: Number(minimum) },
+      { upsert: true, new: true },
+    );
+    res.json(p);
+  } catch (e) {
+    next(e);
+  }
+});
+admin.get('/printers', (req, res) =>
+  res.json({
+    message:
+      'Printer discovery is performed on the Windows Local Print Agent. Set PRINT_QUEUE to the exact Windows queue name.',
+  }),
+);
+api.use('/admin', admin);
+app.use('/api', api);
+app.use((err, req, res, next) => {
+  console.error(err);
+  const status = err instanceof multer.MulterError ? 413 : 400;
+  res.status(status).json({ message: err.message || 'Server error' });
+});
+async function start() {
+  await fs.promises.mkdir(cfg.uploadDir, { recursive: true });
+  await mongoose.connect(cfg.mongoUri);
+  app.listen(cfg.port, () =>
+    console.log(`QR Auto Print API running on http://localhost:${cfg.port}`),
+  );
+}
+start().catch((e) => {
+  console.error('Startup failed:', e);
+  if (e.name === 'MongoServerError' && e.code === 8000)
+    console.error(
+      'MongoDB authentication failed. Check MONGODB_URI username/password and URL-encode any special characters in the password.',
+    );
+  process.exit(1);
+});

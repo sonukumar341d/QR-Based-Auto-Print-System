@@ -1,0 +1,7 @@
+.env
+backend/.env
+private-uploads/
+backend/private-uploads/
+node_modules/
+**/node_modules/
+*.log
