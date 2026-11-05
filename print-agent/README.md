@@ -5,7 +5,7 @@ Install Node.js 20+ on the shop Windows PC. Install the printer driver and verif
 ```powershell
 cd print-agent
 npm ci
-$env:QRPRINT_API="https://sonu-cyber-qr-print-api.onrender.com/api"
+$env:QRPRINT_API="sonu-cyber-qr-print-api.onrender.com/api"
 $env:PRINT_AGENT_TOKEN = Read-Host "Enter the backend PRINT_AGENT_TOKEN"
 $env:PRINT_QUEUE="Canon G2030 series"
 npm start

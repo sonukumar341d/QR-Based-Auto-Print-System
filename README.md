@@ -104,7 +104,7 @@ Do not use the placeholders in `backend/.env.example`.
 
 The Blueprint uses service names `sonu-cyber-qr-print-api`,
 `sonu-cyber-qr-print-admin`, and `sonu-cyber-qr-print-customer`. The two frontends are
-configured to call `https://sonu-cyber-qr-print-api.onrender.com/api`; the backend CORS
+configured to call `sonu-cyber-qr-print-api.onrender.com/api`; the backend CORS
 allowlist and `SHOP_PUBLIC_URL` use the corresponding frontend service URLs. If Render
 requires different service names, update both frontend `config.js` API URLs and the
 backend's `FRONTEND_ORIGIN` / `SHOP_PUBLIC_URL` values to match.
@@ -126,7 +126,7 @@ Run the print agent only on the shop's Windows PC, not on Render. In a PowerShel
 ```powershell
 cd print-agent
 npm ci
-$env:QRPRINT_API="https://sonu-cyber-qr-print-api.onrender.com/api"
+$env:QRPRINT_API="https://sonu-cyber-print-api.onrender.com/api"
 $env:PRINT_AGENT_TOKEN = Read-Host "Enter the Render PRINT_AGENT_TOKEN"
 $env:PRINT_QUEUE="<exact Windows printer queue name>"
 npm start
