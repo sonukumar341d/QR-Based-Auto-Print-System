@@ -1,0 +1,98 @@
+{
+  "planHash": "2066a58a3bdb0cb4f22dcc1364a2817103d54667b96e849b98d95604adc068cf",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-11-05T14:01:32.1057955Z",
+  "retryCount": 3,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 0,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "server-syntax-valid",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "",
+        "durationMs": 690
+      },
+      {
+        "name": "health-endpoint-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n{\u0022ok\u0022:true,\u0022service\u0022:\u0022qr-auto-print-node\u0022}\n--- server output ---\n\r\n\u003E qr-auto-print-backend@1.0.0 start\r\n\u003E node src/server.js\r\n\r\nQR Auto Print API listening on 0.0.0.0:18080\r\n",
+        "durationMs": 11988
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E qr-auto-print-backend@1.0.0 test\r\n\u003E vitest run\r\n\r\n\r\n\u001B[1m\u001B[46m RUN \u001B[49m\u001B[22m \u001B[36mv3.2.7 \u001B[39m\u001B[90mC:/Users/sonuk/Downloads/QR_Based_Auto_Print_System_NodeJS_Updated/auto printing/backend\u001B[39m\r\n\r\n \u001B[32m\u2713\u001B[39m src/services.test.mjs \u001B[2m(\u001B[22m\u001B[2m3 tests\u001B[22m\u001B[2m)\u001B[22m\u001B[32m 17\u001B[2mms\u001B[22m\u001B[39m\r\n\r\n\u001B[2m Test Files \u001B[22m \u001B[1m\u001B[32m1 passed\u001B[39m\u001B[22m\u001B[90m (1)\u001B[39m\r\n\u001B[2m      Tests \u001B[22m \u001B[1m\u001B[32m3 passed\u001B[39m\u001B[22m\u001B[90m (3)\u001B[39m\r\n\u001B[2m   Start at \u001B[22m 19:31:28\r\n\u001B[2m   Duration \u001B[22m 2.67s\u001B[2m (transform 58ms, setup 0ms, collect 1.68s, tests 17ms, environment 0ms, prepare 276ms)\u001B[22m\r\n\r\n",
+        "durationMs": 7619,
+        "testResults": {
+          "testFramework": "vitest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 3,
+          "testsPassed": 3,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": false
+        }
+      }
+    ],
+    "executions": [
+      {
+        "source": "server-syntax-valid",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "args": [
+          "--check",
+          "src/server.js"
+        ],
+        "cwd": "C:\\Users\\sonuk\\Downloads\\QR_Based_Auto_Print_System_NodeJS_Updated\\auto printing\\backend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "health-endpoint-200",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "start"
+        ],
+        "cwd": "C:\\Users\\sonuk\\Downloads\\QR_Based_Auto_Print_System_NodeJS_Updated\\auto printing\\backend",
+        "env": {
+          "PORT": "18080"
+        },
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "test"
+        ],
+        "cwd": "C:\\Users\\sonuk\\Downloads\\QR_Based_Auto_Print_System_NodeJS_Updated\\auto printing\\backend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      }
+    ]
+  }
+}

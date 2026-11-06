@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sonu Cyber Cafe</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <h2>Sonu Cyber <span>ADMIN</span></h2>
+      <button id="logout" type="button">Logout</button>
+    </header>
+    <main>
+      <section id="login" class="panel">
+        <h1>Sonu Cyber Log In</h1>
+        <form id="loginForm">
+          <input id="user" placeholder="Username" autocomplete="username" required /><input
+            id="pass"
+            type="password"
+            placeholder="Password"
+            autocomplete="current-password"
+            required
+          /><button id="signin" type="submit">Sign in</button>
+        </form>
+        <p id="error" role="status"></p>
+      </section>
+      <div id="app" class="hidden">
+        <h1>Overview</h1>
+        <div id="stats" class="stats"></div>
+        <section class="panel">
+          <h2>Customer orders · Verify payment before printing</h2>
+          <p>
+            For UPI orders, verify the payment in your UPI or bank account and confirm the UTR
+            before clicking “Verify UPI & Print.” Do not approve an order based only on its UTR. For
+            cash orders, collect the cash and click “Approve Cash,” then click “Print Now.”
+          </p>
+          <div class="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>File</th>
+                  <th>Pages</th>
+                  <th>Amount</th>
+                  <th>Payment</th>
+                  <th>Print</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="panel">
+          <h2>Pricing (₹ / impression)</h2>
+          <div class="prices">
+            <label>B&W <input id="bw" type="number" min="0" step=".5" required /></label
+            ><label>Colour <input id="color" type="number" min="0" step=".5" required /></label
+            ><label>Minimum <input id="minimum" type="number" min="0" step=".5" required /></label>
+          </div>
+          <button id="save" type="button">Save pricing</button>
+          <p id="saved" role="status"></p>
+        </section>
+        <section class="panel">
+          <h2>Sonu Cyber Cafe</h2>
+          <img id="qr" width="180" alt="Shop QR" />
+          <p><a id="qrDownload" download="shop-qr.png">Download QR PNG</a></p>
+        </section>
+      </div>
+    </main>
+   <script src="config.js?v=3"></script>
+<script src="app.js?v=9"></script>
+  </body>
+</html>

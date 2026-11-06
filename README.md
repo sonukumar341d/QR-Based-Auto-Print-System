@@ -134,3 +134,37 @@ npm start
 
 For local development use `http://localhost:8080/api`. The remote connection must use
 HTTPS. Keep `PRINT_AGENT_TOKEN` private; never include it in frontend files or Git.
+
+
+## Personal shop UI and reliability update
+
+The current release remains a **single-shop Sonu Cyber Cafe installation**. It does not include Super Admin, SaaS registration, subscriptions, or multi-tenant functionality.
+
+- Admin dashboard now uses the configured production API base URL, includes order search/status filters, and refreshes dashboard/order data every 10 seconds without reloading the page.
+- Auto-refresh pauses while the browser tab is hidden and resumes when it becomes active.
+- Customer and admin pages use a consistent responsive visual system.
+- Legacy, unreferenced admin sync and customer scripts were removed so they cannot be mistaken for active application entry points.
+- Print Agent uses bounded exponential backoff when the backend is unreachable and handles shutdown signals.
+- Backend CORS now relies on exact configured frontend origins plus local development origins. On Render, `FRONTEND_ORIGIN` must contain both exact HTTPS origins separated by a comma.
+
+### Render environment values
+
+Set these in the backend Web Service (do not put secrets in frontend Static Sites):
+
+- `FRONTEND_ORIGIN=https://sonu-cyber-print.onrender.com,https://sonu-cyber-admin.onrender.com`
+- `SHOP_PUBLIC_URL=https://sonu-cyber-print.onrender.com/`
+- `SHOP_NAME=Sonu Cyber Cafe`
+- `MONGODB_URI` = your existing MongoDB Atlas connection string
+- `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `PRINT_AGENT_TOKEN` = your existing private values
+- `UPI_ID`, `UPI_NAME` = your shop's UPI details
+- `UPLOAD_DIR=/var/data/private-uploads` only if a persistent disk is mounted at `/var/data`; otherwise configure a persistent storage solution before relying on uploaded files across deploys.
+
+After changing frontend files, push the commit and wait for both Render Static Sites to deploy. Use a hard refresh (`Ctrl+Shift+R`) after deployment.
+
+### Important production notes
+
+- This update has been syntax-checked, but it has not been tested against your live Render services, MongoDB data, UPI account, or physical printer from this environment.
+- The Windows printer driver's default colour/duplex settings still control colour and double-sided output. The agent does not yet dynamically switch driver settings for each job.
+- Manual UPI verification is intentional. Never approve a payment based only on a screenshot or customer-entered UTR.
+- Do not deploy until the existing MongoDB database and uploaded PDFs have a backup.
+- Keep `backend/.env`, MongoDB credentials, admin password, and print-agent token private.

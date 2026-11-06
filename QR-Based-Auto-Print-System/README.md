@@ -1,0 +1,136 @@
+# QR Based Auto Print System — Node.js Backend Edition
+
+This edition uses **Node.js + Express + MongoDB** for the backend. The Windows print agent is also Node.js, so Java/Maven are not needed.
+
+## Architecture
+Customer mobile/browser → QR website → Express API → MongoDB/private PDF storage → Manual UPI / Cash verified payment → authenticated print queue → Node.js Windows Local Print Agent → installed printer.
+
+## Requirements
+- Node.js 20+
+- MongoDB 6/7 (local or Atlas)
+- Windows 10/11 and printer driver
+- Your shop UPI ID (optional if you only accept cash)
+
+## Install dependencies and format code
+From the project root, install the locked dependencies for both runtime systems:
+```powershell
+npm ci
+npm run install:all
+```
+
+Format each subsystem separately, or format all code at once:
+```powershell
+npm run format:backend
+npm run format:frontend
+npm run format:print-agent
+npm run format
+npm run format:check
+```
+
+## Run on Windows
+
+### 1. Start MongoDB
+If installed locally, start MongoDB service. Or from project root:
+```powershell
+docker compose up -d
+```
+
+### 2. Backend
+```powershell
+cd backend
+Copy-Item .env.example .env
+notepad .env
+npm ci
+npm run dev
+```
+Set a strong `ADMIN_PASSWORD`, a long random `PRINT_AGENT_TOKEN`, and Manual UPI / Cash Test Mode credentials. `.env` is loaded by dotenv.
+
+Health check: `http://localhost:8080/api/health`
+
+### 3. Frontend
+Open a second PowerShell at project root:
+```powershell
+cd frontend
+python -m http.server 5500
+```
+Customer: `http://localhost:5500/customer/`
+Admin: `http://localhost:5500/admin/`
+
+### 4. Local Print Agent
+Open a third PowerShell:
+```powershell
+cd print-agent
+npm ci
+$env:QRPRINT_API="http://localhost:8080/api"
+$env:PRINT_AGENT_TOKEN = Read-Host "Enter the backend PRINT_AGENT_TOKEN"
+$env:PRINT_QUEUE="Canon G2030 series"
+npm start
+```
+Use the exact printer queue name shown in Windows Settings → Bluetooth & devices → Printers & scanners. Omit `PRINT_QUEUE` to use the Windows default.
+
+## Payment
+Set `UPI_ID` and `UPI_NAME` in `backend/.env`. UPI receipt is verified manually by the admin.
+
+## Important limitations / production checklist
+- This is an implementation starter; test every flow with test payments and a non-critical print before live use.
+- Configure HTTPS, exact CORS origin, strong secrets, backups, monitoring, file retention/deletion, privacy notice, refund workflow and payment reconciliation before production.
+- The agent uses Windows printer defaults for colour/duplex. Those settings vary by printer driver.
+- Physical printing cannot be made perfectly exactly-once across sudden power loss; inspect an interrupted job before retrying.
+- For internet-hosted backend, the shop agent must use the public HTTPS API URL in `QRPRINT_API`, and the backend must be reachable from the agent. Never expose printer ports to the internet.
+
+
+## Customer payment workflow
+1. Customer uploads PDF and receives a bill before submitting an order.
+2. Customer selects UPI or Cash. UPI customer pays the displayed dynamic UPI QR and enters the UTR; Cash customer selects pay-at-shop.
+3. Submitted orders appear in Admin as Awaiting approval. Verify UPI UTR or receive cash, then click Approve.
+4. After approval, the order becomes Ready to print. Admin clicks Print now to send it to the local print agent.
+
+UPI QR payment is manual verification; this project does not receive automatic bank confirmation. Never approve a UPI order until you verify the credit in your own UPI/bank app.
+
+## Deploy to Render
+
+The root `render.yaml` defines three services:
+
+| Service | Root directory | Build command | Start / publish |
+| --- | --- | --- | --- |
+| Backend Web Service | `backend` | `npm install` | `npm start` |
+| Admin Static Site | `frontend/admin` | none | `.` |
+| Customer Static Site | `frontend/customer` | none | `.` |
+
+Deploy the Blueprint, then set the backend's `MONGODB_URI`, `ADMIN_USERNAME`,
+`ADMIN_PASSWORD`, and `PRINT_AGENT_TOKEN` in Render. The password must be at least
+12 characters; the agent token must be a unique random value of at least 32 characters.
+Do not use the placeholders in `backend/.env.example`.
+
+The Blueprint uses service names `sonu-cyber-qr-print-api`,
+`sonu-cyber-qr-print-admin`, and `sonu-cyber-qr-print-customer`. The two frontends are
+configured to call `sonu-cyber-qr-print-api.onrender.com/api`; the backend CORS
+allowlist and `SHOP_PUBLIC_URL` use the corresponding frontend service URLs. If Render
+requires different service names, update both frontend `config.js` API URLs and the
+backend's `FRONTEND_ORIGIN` / `SHOP_PUBLIC_URL` values to match.
+
+The backend Blueprint attaches a 1 GB persistent disk at `/var/data` and stores uploads
+under `/var/data/private-uploads`, so print files survive backend restarts and deploys.
+Render persistent disks require a paid Web Service plan; review Render's current pricing
+before deploying. Connect a MongoDB service (for example MongoDB Atlas) and set its
+connection string as `MONGODB_URI`; URL-encode special characters in credentials.
+
+Also set `UPI_ID` and `UPI_NAME` if accepting UPI. `FRONTEND_ORIGIN` must contain the
+exact admin and customer site origins, separated by a comma. Render supplies `PORT`.
+Check `GET https://<backend-host>/api/health` after deploy.
+
+### Connect the Windows print agent to Render
+
+Run the print agent only on the shop's Windows PC, not on Render. In a PowerShell window:
+
+```powershell
+cd print-agent
+npm ci
+$env:QRPRINT_API="https://sonu-cyber-print-api.onrender.com/api"
+$env:PRINT_AGENT_TOKEN = Read-Host "Enter the Render PRINT_AGENT_TOKEN"
+$env:PRINT_QUEUE="<exact Windows printer queue name>"
+npm start
+```
+
+For local development use `http://localhost:8080/api`. The remote connection must use
+HTTPS. Keep `PRINT_AGENT_TOKEN` private; never include it in frontend files or Git.

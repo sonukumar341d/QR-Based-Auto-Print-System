@@ -1,75 +1,71 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Sonu Cyber Cafe</title>
-    <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
-    <header>
-      <h2>Sonu Cyber <span>ADMIN</span></h2>
-      <button id="logout" type="button">Logout</button>
-    </header>
-    <main>
-      <section id="login" class="panel">
-        <h1>Sonu Cyber Log In</h1>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101828">
+  <title>Sonu Cyber Cafe · Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#"><span class="brand-mark">SC</span><span><b>Sonu Cyber</b><small>PRINT MANAGEMENT</small></span></a>
+    <div class="top-actions"><span id="connectionState" class="connection">● Offline</span><button id="logout" class="btn btn-ghost" type="button">Log out</button></div>
+  </header>
+  <main class="shell">
+    <section id="login" class="login-wrap">
+      <div class="login-card">
+        <div class="login-icon">SC</div>
+        <p class="eyebrow">WELCOME BACK</p>
+        <h1>Admin sign in</h1>
+        <p class="muted">Manage orders, verify payments and keep printing moving.</p>
         <form id="loginForm">
-          <input id="user" placeholder="Username" autocomplete="username" required /><input
-            id="pass"
-            type="password"
-            placeholder="Password"
-            autocomplete="current-password"
-            required
-          /><button id="signin" type="submit">Sign in</button>
+          <label>Username<input id="user" autocomplete="username" placeholder="Enter admin username" required></label>
+          <label>Password<input id="pass" type="password" autocomplete="current-password" placeholder="Enter password" required></label>
+          <button id="signin" class="btn btn-primary btn-wide" type="submit">Sign in to dashboard</button>
         </form>
-        <p id="error" role="status"></p>
+        <p id="error" class="form-message" role="status"></p>
+        <small class="secure-note">Protected admin workspace · Secure connection</small>
+      </div>
+    </section>
+    <div id="app" class="hidden">
+      <section class="page-heading">
+        <div><p class="eyebrow">SHOP OVERVIEW</p><h1>Good to see you.</h1><p class="muted">Here’s what’s happening at your print shop today.</p></div>
+        <button id="refreshNow" class="btn btn-secondary" type="button">↻ Refresh now</button>
       </section>
-      <div id="app" class="hidden">
-        <h1>Overview</h1>
-        <div id="stats" class="stats"></div>
+      <section id="stats" class="stats" aria-live="polite"></section>
+      <section class="panel">
+        <div class="section-heading"><div><p class="eyebrow">WORK QUEUE</p><h2>Customer orders</h2><p class="muted">Verify payment before sending a document to print.</p></div><span id="orderCount" class="count-pill">0 orders</span></div>
+        <div class="filters">
+          <input id="orderSearch" type="search" placeholder="Search order, file or UTR…" aria-label="Search orders">
+          <select id="paymentFilter" aria-label="Filter payment"><option value="ALL">All payments</option><option>UPI_PENDING</option><option>CASH_PENDING</option><option>PAID</option><option>CASH_PAID</option><option>REJECTED</option></select>
+          <select id="printFilter" aria-label="Filter print status"><option value="ALL">All print statuses</option><option>AWAITING_APPROVAL</option><option>QUEUED</option><option>PRINTING</option><option>PRINTED</option><option>PRINT_FAILED</option></select>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Order</th><th>Document</th><th>Amount</th><th>Payment</th><th>Print status</th><th>Action</th></tr></thead><tbody id="rows"><tr><td colspan="6" class="empty-state">Sign in to load orders.</td></tr></tbody></table></div>
+        <p class="table-note">UPI payments must be checked in your bank or UPI app. A submitted UTR is not proof of payment.</p>
+      </section>
+      <div class="bottom-grid">
         <section class="panel">
-          <h2>Customer orders · Verify payment before printing</h2>
-          <p>
-            For UPI orders, verify the payment in your UPI or bank account and confirm the UTR
-            before clicking “Verify UPI & Print.” Do not approve an order based only on its UTR. For
-            cash orders, collect the cash and click “Approve Cash,” then click “Print Now.”
-          </p>
-          <div class="tablewrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Order</th>
-                  <th>File</th>
-                  <th>Pages</th>
-                  <th>Amount</th>
-                  <th>Payment</th>
-                  <th>Print</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody id="rows"></tbody>
-            </table>
+          <div class="section-heading"><div><p class="eyebrow">SHOP SETTINGS</p><h2>Printing rates</h2><p class="muted">Changes apply to new quotes immediately.</p></div></div>
+          <div class="price-grid">
+            <label>Black &amp; white <span>₹ / impression</span><input id="bw" type="number" min="0" step=".5"></label>
+            <label>Colour <span>₹ / impression</span><input id="color" type="number" min="0" step=".5"></label>
+            <label>Minimum order <span>₹</span><input id="minimum" type="number" min="0" step=".5"></label>
           </div>
+          <button id="save" class="btn btn-primary" type="button">Save pricing</button><p id="saved" class="form-message" role="status"></p>
         </section>
-        <section class="panel">
-          <h2>Pricing (₹ / impression)</h2>
-          <div class="prices">
-            <label>B&W <input id="bw" type="number" min="0" step=".5" required /></label
-            ><label>Colour <input id="color" type="number" min="0" step=".5" required /></label
-            ><label>Minimum <input id="minimum" type="number" min="0" step=".5" required /></label>
-          </div>
-          <button id="save" type="button">Save pricing</button>
-          <p id="saved" role="status"></p>
-        </section>
-        <section class="panel">
-          <h2>Sonu Cyber Cafe</h2>
-          <img id="qr" width="180" alt="Shop QR" />
-          <p><a id="qrDownload" download="shop-qr.png">Download QR PNG</a></p>
+        <section class="panel qr-panel">
+          <div><p class="eyebrow">CUSTOMER ACCESS</p><h2>Shop QR code</h2><p class="muted">Customers can scan this QR to open your upload page.</p><a id="qrDownload" class="btn btn-secondary" download="sonu-cyber-qr.png">Download QR</a></div>
+          <img id="qr" width="150" alt="Sonu Cyber customer QR code">
         </section>
       </div>
-    </main>
-   <script src="config.js?v=3"></script>
-<script src="app.js?v=9"></script>
-  </body>
+    </div>
+    <footer>Sonu Cyber Cafe <span>·</span> Print management workspace</footer>
+  </main>
+  <script src="config.js?v=4"></script>
+  <script src="app.js?v=10"></script>
+</body>
 </html>

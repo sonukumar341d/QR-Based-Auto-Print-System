@@ -1,13 +1,22 @@
 const path = require('path');
 const frontendOrigins = [
-  'https://qr-based-auto-print-frontend.onrender.com',
   'http://localhost:5500',
   'http://127.0.0.1:5500',
   ...(process.env.FRONTEND_ORIGIN || '').split(','),
 ]
   .map((origin) => origin.trim())
   .filter(Boolean)
-  .map((origin) => new URL(origin).origin)
+  .map((origin) => {
+    try {
+      const parsed = new URL(origin);
+      if (!['http:', 'https:'].includes(parsed.protocol)) {
+        throw new Error('Unsupported protocol');
+      }
+      return parsed.origin;
+    } catch {
+      throw new Error(`Invalid FRONTEND_ORIGIN entry: ${origin}. Use full https:// or http:// origins.`);
+    }
+  })
   .filter((origin, index, origins) => origins.indexOf(origin) === index);
 
 module.exports = {

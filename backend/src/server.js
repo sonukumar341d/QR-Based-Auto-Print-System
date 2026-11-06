@@ -15,15 +15,13 @@ const { adminAuth, agentAuth } = require('./security');
 const svc = require('./services');
 
 const app = express();
+app.disable('x-powered-by');
 
-const allowedOrigins = [
-  'https://qr-based-auto-print-frontend.onrender.com',
+const allowedOrigins = [...new Set([
   'http://localhost:5500',
   'http://127.0.0.1:5500',
   ...(cfg.frontendOrigins || []),
-]
-  .map((origin) => origin.trim().replace(/\/+$/, ''))
-  .filter(Boolean);
+])];
 
 const corsOptions = {
   origin(origin, callback) {
@@ -323,8 +321,17 @@ function validateConfig() {
     ) {
       throw new Error('PRINT_AGENT_TOKEN must be a unique token with at least 32 characters.');
     }
-    if (cfg.frontendOrigins.length < 2) {
-      throw new Error('Set FRONTEND_ORIGIN to both deployed frontend origins, separated by commas.');
+    const deployedOrigins = (process.env.FRONTEND_ORIGIN || '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean);
+    if (
+      deployedOrigins.length < 2 ||
+      deployedOrigins.some((origin) => !origin.startsWith('https://'))
+    ) {
+      throw new Error(
+        'Set FRONTEND_ORIGIN to both deployed HTTPS frontend origins (Customer and Admin), separated by commas.',
+      );
     }
   }
 }

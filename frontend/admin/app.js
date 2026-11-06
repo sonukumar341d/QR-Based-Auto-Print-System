@@ -1,211 +1,213 @@
-const API = (
-  (window.QRPRINT_CONFIG && window.QRPRINT_CONFIG.API_BASE) ||
-  window.QRPRINT_API ||
-  (['localhost', '127.0.0.1'].includes(window.location.hostname) ? 'http://localhost:8080/api' : '')
-).replace(/\/+$/, '');
+(() => {
+  'use strict';
+  const API = String(
+    window.QRPRINT_CONFIG?.API_BASE ||
+    window.QRPRINT_API ||
+    (['localhost', '127.0.0.1'].includes(location.hostname)
+      ? 'http://localhost:8080/api'
+      : 'https://sonu-cyber-print-api.onrender.com/api')
+  ).replace(/\/+$/, '');
 
-let auth = '';
+  let auth = sessionStorage.getItem('qrprint-auth') || '';
+  let refreshTimer = null;
+  let refreshing = false;
+  let ordersCache = [];
+  let pricingDirty = false;
+  const $ = (id) => document.getElementById(id);
+  const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+  const money = (v) => `₹${Number(v || 0).toFixed(2)}`;
 
-const $ = (id) => document.getElementById(id);
-const escapeHtml = (value) =>
-  String(value ?? '').replace(/[&<>"']/g, (character) => {
-    const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-    return entities[character];
-  });
-
-async function readJson(response, fallbackMessage) {
-  let result;
-  try {
-    result = await response.json();
-  } catch {
-    throw new Error(fallbackMessage);
+  async function readJson(response, fallback) {
+    let data;
+    try { data = await response.json(); } catch { throw new Error(fallback); }
+    if (!response.ok) {
+      if (response.status === 401) {
+        sessionStorage.removeItem('qrprint-auth');
+        auth = '';
+      }
+      throw new Error(data.message || fallback);
+    }
+    return data;
   }
-  if (!response.ok) throw new Error(result.message || fallbackMessage);
-  return result;
-}
+  function headers(json = true) {
+    return { ...(auth ? { Authorization: auth } : {}), ...(json ? {'Content-Type':'application/json'} : {}) };
+  }
+  async function api(path, options = {}, fallback = 'Request failed.') {
+    const response = await fetch(API + path, {
+      ...options, headers: { ...headers(options.body !== undefined), ...(options.headers || {}) },
+      cache: 'no-store'
+    });
+    return readJson(response, fallback);
+  }
 
-function headers() {
-  return {
-    Authorization: auth,
-    'Content-Type': 'application/json',
-  };
-}
+  function renderStats(data) {
+    const items = [
+      ['Total Orders', data.totalOrders, 'All customer orders', '◫'],
+      ['Awaiting Approval', data.pending, 'Payment review required', '◷'],
+      ['Printed', data.completed, 'Successfully completed', '✓'],
+      ['Print Failed', data.failed, 'Needs attention', '!'],
+      ['Approved Sales', money(data.revenueRecent), 'All approved payments', '₹']
+    ];
+    $('stats').innerHTML = items.map(([label, value, hint, icon]) => `
+      <article class="stat-card">
+        <div class="stat-top"><span>${label}</span><i>${icon}</i></div>
+        <strong>${escapeHtml(value)}</strong><small>${hint}</small>
+      </article>`).join('');
+  }
 
-async function apiGet(url, fallbackMessage) {
-  const response = await fetch(API + url, { headers: headers() });
-  return readJson(response, fallbackMessage);
-}
-
-async function apiPost(url) {
-  const response = await fetch(API + url, {
-    method: 'POST',
-    headers: headers(),
-  });
-  return readJson(response, 'Action failed.');
-}
-
-async function show() {
-  if (!API) throw new Error('Set the backend URL in config.js before using the admin site.');
-
-  const [dashboard, orders, pricing] = await Promise.all([
-    apiGet('/admin/dashboard', 'Could not load the dashboard.'),
-    apiGet('/admin/orders', 'Could not load orders.'),
-    apiGet('/admin/pricing', 'Could not load pricing.'),
-  ]);
-
-  const labels = {
-    totalOrders: 'Total Orders',
-    pending: 'Payment Verification Pending',
-    failed: 'Print Failed',
-    completed: 'Printed',
-    revenueRecent: 'Approved Sales',
-  };
-
-  $('stats').innerHTML = Object.entries(dashboard)
-    .map(
-      ([key, value]) => `
-        <div class="stat">
-          <b>${escapeHtml(value)}</b>
-          <small>${escapeHtml(labels[key] || key)}</small>
-        </div>
-      `,
-    )
-    .join('');
-
-  $('rows').innerHTML = orders
-    .map((order) => {
+  function renderOrders() {
+    const query = ($('orderSearch')?.value || '').trim().toLowerCase();
+    const payment = $('paymentFilter')?.value || 'ALL';
+    const printing = $('printFilter')?.value || 'ALL';
+    const filtered = ordersCache.filter(o => {
+      const searchable = [o._id, o.filename, o.utr, o.paymentMethod].join(' ').toLowerCase();
+      return (!query || searchable.includes(query)) &&
+        (payment === 'ALL' || o.paymentStatus === payment) &&
+        (printing === 'ALL' || o.printStatus === printing);
+    });
+    $('rows').innerHTML = filtered.length ? filtered.map(order => {
       const upiPending = order.paymentStatus === 'UPI_PENDING';
       const cashPending = order.paymentStatus === 'CASH_PENDING';
-      const paymentApproved = ['PAID', 'CASH_PAID'].includes(order.paymentStatus);
-      const approveButton =
-        upiPending || cashPending
-          ? `
-              <button class="action" data-action="approve" data-id="${escapeHtml(order._id)}">
-                ${upiPending ? 'Verify UPI & Print' : 'Approve Cash'}
-              </button>
-            `
-          : '';
-      const canPrint =
-        paymentApproved && ['READY_TO_PRINT', 'PRINT_FAILED'].includes(order.printStatus);
-      const printButton = canPrint
-        ? `
-              <button class="action" data-action="print" data-id="${escapeHtml(order._id)}">
-                Print Now
-              </button>
-            `
-        : '';
+      const paid = ['PAID','CASH_PAID'].includes(order.paymentStatus);
+      const actions = [
+        (upiPending || cashPending) ? `<button class="btn btn-primary" data-action="approve" data-id="${escapeHtml(order._id)}">${upiPending ? 'Verify UPI' : 'Approve Cash'}</button>` : '',
+        (paid && ['READY_TO_PRINT','PRINT_FAILED'].includes(order.printStatus)) ? `<button class="btn btn-secondary" data-action="print" data-id="${escapeHtml(order._id)}">Print now</button>` : ''
+      ].filter(Boolean).join('');
+      return `<tr>
+        <td><strong class="order-id">${escapeHtml(String(order._id).slice(-8).toUpperCase())}</strong><small>${new Date(order.createdAt).toLocaleString()}</small></td>
+        <td class="file-cell">${escapeHtml(order.filename || 'PDF file')}<small>${escapeHtml(order.selectedPages || 0)} pages × ${escapeHtml(order.copies || 1)} copies</small></td>
+        <td><strong>${money(order.amount)}</strong></td>
+        <td><span class="badge ${upiPending || cashPending ? 'warning' : paid ? 'success' : 'neutral'}">${escapeHtml(order.paymentStatus)}</span><small>${escapeHtml(order.paymentMethod || '-')} · ${escapeHtml(order.utr || 'No UTR')}</small></td>
+        <td><span class="badge ${order.printStatus === 'PRINTED' ? 'success' : order.printStatus === 'PRINT_FAILED' ? 'danger' : 'neutral'}">${escapeHtml(order.printStatus)}</span></td>
+        <td><div class="action-group">${actions || '<span class="muted">No action</span>'}</div></td>
+      </tr>`;
+    }).join('') : `<tr><td colspan="6" class="empty-state">No orders match these filters.</td></tr>`;
+    $('orderCount').textContent = `${filtered.length} of ${ordersCache.length} orders`;
+  }
 
-      return `
-        <tr>
-          <td>${escapeHtml(order._id)}</td>
-          <td>${escapeHtml(order.filename || '-')}</td>
-          <td>${escapeHtml(order.selectedPages || 0)} × ${escapeHtml(order.copies || 1)}</td>
-          <td>₹${escapeHtml(order.amount || 0)}</td>
-          <td>
-            ${escapeHtml(order.paymentMethod || '-')}
-            <br>
-            ${escapeHtml(order.paymentStatus || '-')}
-            <br>
-            <small>${escapeHtml(order.utr || '')}</small>
-          </td>
-          <td>${escapeHtml(order.printStatus || '-')}</td>
-          <td>${approveButton}${printButton}</td>
-        </tr>
-      `;
-    })
-    .join('');
+  async function refreshDashboard({initial = false} = {}) {
+    if (!auth || refreshing || document.hidden) return;
+    refreshing = true;
+    if (initial) $('connectionState').textContent = 'Connecting…';
+    try {
+      const [dashboard, orders] = await Promise.all([
+        api('/admin/dashboard', {}, 'Could not load dashboard.'),
+        api('/admin/orders', {}, 'Could not load orders.')
+      ]);
+      renderStats(dashboard);
+      ordersCache = Array.isArray(orders) ? orders : [];
+      renderOrders();
+      if (!pricingDirty) {
+        const pricing = await api('/admin/pricing', {}, 'Could not load pricing.');
+        $('bw').value = pricing.bw;
+        $('color').value = pricing.color;
+        $('minimum').value = pricing.minimum;
+      }
+      $('login').classList.add('hidden');
+      $('app').classList.remove('hidden');
+      $('connectionState').textContent = '● Live · Updated ' + new Date().toLocaleTimeString();
+      $('connectionState').classList.add('is-live');
+      $('error').textContent = '';
+    } catch (error) {
+      $('connectionState').textContent = 'Connection issue';
+      $('connectionState').classList.remove('is-live');
+      if (initial || !auth) throw error;
+      $('saved').textContent = error.message;
+    } finally {
+      refreshing = false;
+    }
+  }
 
-  $('bw').value = pricing.bw;
-  $('color').value = pricing.color;
-  $('minimum').value = pricing.minimum;
+  function startAutoRefresh() {
+    stopAutoRefresh();
+    refreshTimer = setInterval(() => {
+      if (!document.hidden) refreshDashboard().catch(() => {});
+    }, 10000);
+  }
+  function stopAutoRefresh() {
+    if (refreshTimer) clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
+
+  $('loginForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = $('signin');
+    button.disabled = true;
+    $('error').textContent = 'Signing in securely…';
+    const credentials = new TextEncoder().encode(`${$('user').value}:${$('pass').value}`);
+    auth = `Basic ${btoa(Array.from(credentials, b => String.fromCharCode(b)).join(''))}`;
+    try {
+      await refreshDashboard({initial:true});
+      sessionStorage.setItem('qrprint-auth', auth);
+      $('pass').value = '';
+      startAutoRefresh();
+    } catch (error) {
+      auth = '';
+      sessionStorage.removeItem('qrprint-auth');
+      $('error').textContent = error.message;
+      $('login').classList.remove('hidden');
+      $('app').classList.add('hidden');
+      button.disabled = false;
+    }
+  });
+
+  $('logout').addEventListener('click', () => {
+    stopAutoRefresh();
+    sessionStorage.removeItem('qrprint-auth');
+    auth = '';
+    location.reload();
+  });
+
+  $('refreshNow').addEventListener('click', () => refreshDashboard().catch(e => $('saved').textContent = e.message));
+  ['orderSearch','paymentFilter','printFilter'].forEach(id => $(id).addEventListener(id === 'orderSearch' ? 'input' : 'change', renderOrders));
+  ['bw','color','minimum'].forEach(id => $(id).addEventListener('input', () => { pricingDirty = true; }));
+
+  $('rows').addEventListener('click', async (event) => {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+    button.disabled = true;
+    try {
+      const result = await api(`/admin/orders/${encodeURIComponent(button.dataset.id)}/${button.dataset.action}`, {method:'POST'}, 'Order action failed.');
+      $('saved').textContent = result.message || 'Order updated successfully.';
+      await refreshDashboard();
+    } catch (error) {
+      $('saved').textContent = error.message;
+      button.disabled = false;
+    }
+  });
+
+  $('save').addEventListener('click', async () => {
+    const values = [$('bw').value, $('color').value, $('minimum').value].map(Number);
+    if (values.some(v => !Number.isFinite(v) || v < 0)) {
+      $('saved').textContent = 'Please enter valid non-negative prices.';
+      return;
+    }
+    $('save').disabled = true;
+    try {
+      await api('/admin/pricing', {method:'PUT', body:JSON.stringify({bw:values[0],color:values[1],minimum:values[2]})}, 'Could not save pricing.');
+      pricingDirty = false;
+      $('saved').textContent = 'Pricing saved successfully.';
+      await refreshDashboard();
+    } catch (error) { $('saved').textContent = error.message; }
+    finally { $('save').disabled = false; }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopAutoRefresh();
+    else if (auth) { refreshDashboard().catch(() => {}); startAutoRefresh(); }
+  });
+  window.addEventListener('beforeunload', stopAutoRefresh);
+
   $('qr').src = API + '/public/qr.png';
   $('qrDownload').href = API + '/public/qr.png';
-  $('login').classList.add('hidden');
-  $('app').classList.remove('hidden');
-}
-
-$('loginForm').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const button = $('signin');
-  button.disabled = true;
-  $('error').textContent = 'Signing in...';
-
-  try {
-    if (!API) throw new Error('Set the backend URL in config.js before using the admin site.');
-    const credentials = new TextEncoder().encode(`${$('user').value}:${$('pass').value}`);
-    const binary = Array.from(credentials, (byte) => String.fromCharCode(byte)).join('');
-    auth = `Basic ${btoa(binary)}`;
-    await show();
-    sessionStorage.setItem('qrprint-auth', auth);
-    $('error').textContent = '';
-  } catch (error) {
-    auth = '';
-    sessionStorage.removeItem('qrprint-auth');
-    $('login').classList.remove('hidden');
-    $('app').classList.add('hidden');
-    $('error').textContent =
-      error instanceof TypeError
-        ? 'Could not connect to the backend. Check the API URL and backend CORS settings.'
-        : error.message;
-    button.disabled = false;
-  }
-});
-
-$('logout').onclick = () => {
-  sessionStorage.removeItem('qrprint-auth');
-  location.reload();
-};
-
-$('rows').addEventListener('click', async (event) => {
-  const button = event.target.closest('button[data-action]');
-  if (!button) return;
-
-  const action = button.dataset.action;
-  const orderId = button.dataset.id;
-  try {
-    button.disabled = true;
-    $('saved').textContent =
-      action === 'approve' ? 'Payment approval request sending...' : 'Print request sending...';
-    const result = await apiPost(`/admin/orders/${encodeURIComponent(orderId)}/${action}`);
-    $('saved').textContent = result.message || 'Action successful.';
-    await show();
-  } catch (error) {
-    $('saved').textContent = error.message;
-    button.disabled = false;
-  }
-});
-
-$('save').onclick = async () => {
-  try {
-    const rawPrices = [$('bw').value, $('color').value, $('minimum').value];
-    if (rawPrices.some((value) => value.trim() === '')) throw new Error('Enter all three prices.');
-
-    const prices = {
-      bw: Number(rawPrices[0]),
-      color: Number(rawPrices[1]),
-      minimum: Number(rawPrices[2]),
-    };
-    if (Object.values(prices).some((value) => !Number.isFinite(value) || value < 0))
-      throw new Error('Enter valid non-negative prices.');
-
-    const response = await fetch(API + '/admin/pricing', {
-      method: 'PUT',
-      headers: headers(),
-      body: JSON.stringify(prices),
+  if (auth) {
+    refreshDashboard({initial:true}).then(startAutoRefresh).catch(error => {
+      sessionStorage.removeItem('qrprint-auth');
+      auth = '';
+      $('error').textContent = error.message;
+      $('login').classList.remove('hidden');
     });
-    await readJson(response, 'Could not save pricing.');
-    $('saved').textContent = 'Pricing successfully saved!';
-  } catch (error) {
-    $('saved').textContent = error.message;
   }
-};
-
-auth = sessionStorage.getItem('qrprint-auth') || '';
-if (auth) {
-  show().catch((error) => {
-    sessionStorage.removeItem('qrprint-auth');
-    auth = '';
-    $('login').classList.remove('hidden');
-    $('error').textContent = error.message;
-  });
-}
+})();

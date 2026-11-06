@@ -7,6 +7,7 @@ const API = (
 let current = null;
 let shopCfg = {};
 let statusTimer = null;
+let shopConfigError = null;
 
 const $ = (id) => document.getElementById(id);
 const quoteButton = $('quoteBtn');
@@ -58,6 +59,7 @@ const shopConfigReady = API
         $('shopName').textContent = config.shopName || 'Print Shop';
       })
       .catch((error) => {
+        shopConfigError = error;
         $('status').textContent = error.message;
       })
   : Promise.resolve();
@@ -88,6 +90,7 @@ async function calculateQuote() {
     quoteButton.disabled = true;
     $('status').textContent = 'Calculating your bill...';
     await shopConfigReady;
+    if (shopConfigError) throw shopConfigError;
 
     const formData = new FormData();
     formData.append('file', file);

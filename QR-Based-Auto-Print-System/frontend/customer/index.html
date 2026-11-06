@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>QuickPrint — Online Printing</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="logo">Q</span>
+        <div><b id="shopName">QuickPrint</b><small>Print made simple</small></div>
+      </div>
+      <span class="secure">● Secure upload</span>
+    </header>
+    <main>
+      <section class="hero">
+        <p class="eyebrow">SCAN · UPLOAD · BILL · PRINT</p>
+        <h1>Your documents,<br /><em>printed instantly.</em></h1>
+        <p class="muted">Upload a PDF, check your bill, then choose UPI or cash at the shop.</p>
+      </section>
+      <section class="card">
+        <div class="step">01 <span>UPLOAD DOCUMENT</span></div>
+        <label class="drop" id="drop"
+          ><input type="file" id="file" accept="application/pdf" /><strong
+            >＋ Choose PDF file</strong
+          ><small>or drag and drop here · PDF only</small><span id="fileName"></span
+        ></label>
+        <div class="grid">
+          <label
+            >Print type<select id="type">
+              <option value="BW">Black & White</option>
+              <option value="COLOR">Colour</option>
+            </select></label
+          ><label
+            >Sides<select id="sides">
+              <option value="SINGLE">Single-sided</option>
+              <option value="DOUBLE">Double-sided</option>
+            </select></label
+          ><label>Copies<input id="copies" type="number" min="1" max="50" value="1" /></label
+          ><label>Page range<input id="range" value="ALL" placeholder="ALL or 1-3,5" /></label>
+        </div>
+        <button class="primary" id="quoteBtn" type="button">Calculate bill →</button>
+        <div id="quote" class="quote hidden"></div>
+        <div id="status" role="status"></div>
+      </section>
+      <section class="how">
+        <h2>How it works</h2>
+        <div class="steps">
+          <div><b>1</b><strong>Upload</strong><small>Choose your PDF</small></div>
+          <div><b>2</b><strong>Choose payment</strong><small>UPI or cash</small></div>
+          <div><b>3</b><strong>Collect</strong><small>We print your file</small></div>
+        </div>
+      </section>
+    </main>
+    <footer>Need help? Contact the shop owner.</footer>
+    <script src="config.js"></script>
+    <script src="app.js?v=5"></script>
+  </body>
+</html>

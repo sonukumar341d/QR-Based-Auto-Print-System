@@ -65,13 +65,29 @@ async function once() {
 }
 async function main() {
   console.log(`QR Print Local Agent running. API=${API}`);
-  for (;;) {
+  let delay = 5000;
+  let stopping = false;
+  const stop = (signal) => {
+    console.log(`\\n${signal} received. Stopping after the current operation.`);
+    stopping = true;
+  };
+  process.on('SIGINT', () => stop('SIGINT'));
+  process.on('SIGTERM', () => stop('SIGTERM'));
+
+  while (!stopping) {
     try {
       await once();
+      delay = 5000;
     } catch (e) {
-      console.error('Agent connection error:', e.response?.data || e.message);
+      const status = e.response?.status ? `HTTP ${e.response.status}` : e.code || 'connection error';
+      console.error(`Agent connection/job error (${status}):`, e.response?.data || e.message);
+      delay = Math.min(Math.max(delay * 2, 5000), 60000);
     }
-    await sleep(5000);
+    if (!stopping) await sleep(delay);
   }
+  console.log('QR Print Local Agent stopped.');
 }
-main();
+main().catch((error) => {
+  console.error('Print agent stopped unexpectedly:', error);
+  process.exitCode = 1;
+});
