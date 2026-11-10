@@ -44,17 +44,12 @@
 
   function renderStats(data) {
     const items = [
-      ['Total Orders', data.totalOrders, 'All customer orders', '◫'],
-      ['Awaiting Approval', data.pending, 'Payment review required', '◷'],
-      ['Printed', data.completed, 'Successfully completed', '✓'],
-      ['Print Failed', data.failed, 'Needs attention', '!'],
-      ['Approved Sales', money(data.revenueRecent), 'All approved payments', '₹']
+      ['Today Revenue', money(data.todayRevenue), 'Payments approved today', '₹'],
+      ['Total Orders', data.totalOrders, 'All customer orders', '▤'],
+      ['Pending Orders', data.pending, `Pending value ${money(data.pendingRevenue)}`, '◷'],
+      ['Completed Orders', data.completed, 'Successfully printed', '✓']
     ];
-    $('stats').innerHTML = items.map(([label, value, hint, icon]) => `
-      <article class="stat-card">
-        <div class="stat-top"><span>${label}</span><i>${icon}</i></div>
-        <strong>${escapeHtml(value)}</strong><small>${hint}</small>
-      </article>`).join('');
+    $('stats').innerHTML = items.map(([label,value,hint,icon]) => `<article class="stat-card"><div class="stat-top"><span>${label}</span><i>${icon}</i></div><strong>${escapeHtml(value)}</strong><small>${hint}</small></article>`).join('');
   }
 
   function renderOrders() {
@@ -62,24 +57,27 @@
     const payment = $('paymentFilter')?.value || 'ALL';
     const printing = $('printFilter')?.value || 'ALL';
     const filtered = ordersCache.filter(o => {
-      const searchable = [o._id, o.filename, o.utr, o.paymentMethod].join(' ').toLowerCase();
+      const searchable = [o.orderCode, o._id, o.filename, o.utr, o.paymentMethod].join(' ').toLowerCase();
       return (!query || searchable.includes(query)) &&
         (payment === 'ALL' || o.paymentStatus === payment) &&
         (printing === 'ALL' || o.printStatus === printing);
-    });
+    }).sort((a,b) => { const rank = o => o.printStatus === 'QUEUED' ? 0 : o.printStatus === 'PRINTING' ? 1 : o.paymentStatus === 'UPI_PENDING' || o.paymentStatus === 'CASH_PENDING' ? 2 : 3; return rank(a)-rank(b) || new Date(a.createdAt)-new Date(b.createdAt); });
     $('rows').innerHTML = filtered.length ? filtered.map(order => {
       const upiPending = order.paymentStatus === 'UPI_PENDING';
       const cashPending = order.paymentStatus === 'CASH_PENDING';
       const paid = ['PAID','CASH_PAID'].includes(order.paymentStatus);
       const actions = [
+        `<a class="btn btn-secondary" href="${API}/admin/orders/${encodeURIComponent(order._id)}/file" data-download="${escapeHtml(order._id)}">Download PDF</a>`,
         (upiPending || cashPending) ? `<button class="btn btn-primary" data-action="approve" data-id="${escapeHtml(order._id)}">${upiPending ? 'Verify UPI' : 'Approve Cash'}</button>` : '',
-        (paid && ['READY_TO_PRINT','PRINT_FAILED'].includes(order.printStatus)) ? `<button class="btn btn-secondary" data-action="print" data-id="${escapeHtml(order._id)}">Print now</button>` : ''
+        (paid && ['READY_TO_PRINT','PRINT_FAILED'].includes(order.printStatus)) ? `<button class="btn btn-secondary" data-action="print" data-id="${escapeHtml(order._id)}">Add to queue</button>` : '',
+        (!['PRINTED','CANCELLED','REJECTED'].includes(order.printStatus)) ? `<button class="btn btn-danger" data-action="cancel" data-id="${escapeHtml(order._id)}">Cancel</button>` : '',
+        (upiPending || cashPending) ? `<button class="btn btn-danger" data-action="reject" data-id="${escapeHtml(order._id)}">Reject</button>` : ''
       ].filter(Boolean).join('');
       return `<tr>
-        <td><strong class="order-id">${escapeHtml(String(order._id).slice(-8).toUpperCase())}</strong><small>${new Date(order.createdAt).toLocaleString()}</small></td>
+        <td><strong class="order-id">${escapeHtml(String(order.orderCode || order._id).toUpperCase())}</strong><small>${escapeHtml(order.customerName || 'Customer')} · ${escapeHtml(order.customerMobile || 'Mobile not given')}</small><small>${new Date(order.createdAt).toLocaleString()}</small></td>
         <td class="file-cell">${escapeHtml(order.filename || 'PDF file')}<small>${escapeHtml(order.selectedPages || 0)} pages × ${escapeHtml(order.copies || 1)} copies</small></td>
         <td><strong>${money(order.amount)}</strong></td>
-        <td><span class="badge ${upiPending || cashPending ? 'warning' : paid ? 'success' : 'neutral'}">${escapeHtml(order.paymentStatus)}</span><small>${escapeHtml(order.paymentMethod || '-')} · ${escapeHtml(order.utr || 'No UTR')}</small></td>
+        <td><span class="badge ${upiPending || cashPending ? 'warning' : paid ? 'success' : 'neutral'}">${escapeHtml(order.paymentStatus)}</span><small>${escapeHtml(order.paymentMethod || '-')} · UTR: ${escapeHtml(order.utr || 'No UTR')}</small></td>
         <td><span class="badge ${order.printStatus === 'PRINTED' ? 'success' : order.printStatus === 'PRINT_FAILED' ? 'danger' : 'neutral'}">${escapeHtml(order.printStatus)}</span></td>
         <td><div class="action-group">${actions || '<span class="muted">No action</span>'}</div></td>
       </tr>`;
@@ -161,10 +159,25 @@
   });
 
   $('refreshNow').addEventListener('click', () => refreshDashboard().catch(e => $('saved').textContent = e.message));
+  $('dailyReport').addEventListener('click', () => {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const rows = ordersCache.filter(o => new Date(o.createdAt) >= today);
+    const cols = ['Order ID','Customer','Mobile','Filename','Amount','Payment Status','UTR','Print Status','Created At'];
+    const values = rows.map(o => [o._id,o.customerName,o.customerMobile,o.filename,o.amount,o.paymentStatus,o.utr,o.printStatus,o.createdAt]);
+    const csv = [cols,...values].map(row => row.map(v => '"'+String(v ?? '').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+    const blob = new Blob([csv],{type:'text/csv;charset=utf-8'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`sonu-cyber-daily-report-${new Date().toISOString().slice(0,10)}.csv`; a.click(); URL.revokeObjectURL(url);
+  });
+
   ['orderSearch','paymentFilter','printFilter'].forEach(id => $(id).addEventListener(id === 'orderSearch' ? 'input' : 'change', renderOrders));
   ['bw','color','minimum'].forEach(id => $(id).addEventListener('input', () => { pricingDirty = true; }));
 
   $('rows').addEventListener('click', async (event) => {
+    const download = event.target.closest('a[data-download]');
+    if (download) {
+      event.preventDefault();
+      try { const r = await fetch(`${API}/admin/orders/${encodeURIComponent(download.dataset.download)}/file`, {headers: headers(false)}); if (!r.ok) throw new Error('Could not download PDF.'); const blob = await r.blob(); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download='customer-order.pdf'; a.click(); URL.revokeObjectURL(url); } catch(e) { $('saved').textContent=e.message; }
+      return;
+    }
     const button = event.target.closest('button[data-action]');
     if (!button) return;
     button.disabled = true;
@@ -176,6 +189,10 @@
       $('saved').textContent = error.message;
       button.disabled = false;
     }
+  });
+
+  $('clearDashboard')?.addEventListener('click', () => {
+    $('stats').innerHTML = '<p class="muted">Dashboard summary cleared from this view. Database orders and history are unchanged.</p>';
   });
 
   $('save').addEventListener('click', async () => {

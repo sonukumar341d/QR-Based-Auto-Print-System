@@ -2,7 +2,11 @@ const mongoose = require('mongoose');
 
 const orderSchema = new mongoose.Schema(
   {
+    orderCode: { type: String, unique: true, sparse: true, index: true },
     filename: { type: String, required: true },
+    customerName: { type: String, default: '' },
+    customerMobile: { type: String, default: '' },
+    pageSize: { type: String, default: 'A4' },
     storedName: { type: String, required: true },
     printType: { type: String, enum: ['BW', 'COLOR'], default: 'BW' },
     sides: { type: String, enum: ['SINGLE', 'DOUBLE'], default: 'SINGLE' },
@@ -32,6 +36,8 @@ const orderSchema = new mongoose.Schema(
         'PRINTING',
         'PRINTED',
         'PRINT_FAILED',
+        'CANCELLED',
+        'REJECTED',
       ],
       default: 'QUOTE_READY',
     },

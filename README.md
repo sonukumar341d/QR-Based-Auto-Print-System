@@ -168,3 +168,12 @@ After changing frontend files, push the commit and wait for both Render Static S
 - Manual UPI verification is intentional. Never approve a payment based only on a screenshot or customer-entered UTR.
 - Do not deploy until the existing MongoDB database and uploaded PDFs have a backup.
 - Keep `backend/.env`, MongoDB credentials, admin password, and print-agent token private.
+
+
+## Sonu Cyber Cafe feature update (November 2026)
+
+Customer portal now includes a browser PDF preview, page-range selection, paper size, orientation, print type, single/double-sided preference, copies, customer name/mobile, live quote, fixed UPI QR image (`frontend/customer/payment-qr.png`), UTR submission, order ID, delivery-time estimate and browser-local order history/status tracking. The supplied Sonu Kumar QR image is used as-is; customers must enter the exact quoted amount in their UPI app. UTR submission is **not** automatic payment confirmation: the admin must verify the transaction in the bank/UPI app.
+
+Admin portal includes four KPI cards (today revenue, total orders, pending orders and completed orders), pending revenue, customer contact details, UTR, PDF download, approve/reject/cancel actions, print queue prioritisation, pricing management and daily CSV report. The order table also serves as print history. The dashboard refreshes automatically.
+
+Print preferences (paper size, orientation, colour and duplex) are sent to the Windows print agent. Actual output still depends on the installed printer driver supporting those options. The delivery estimate is informational and can vary with the shop queue.

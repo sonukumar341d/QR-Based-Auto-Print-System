@@ -88,12 +88,12 @@ api.post('/orders/quote', upload.single('file'), async (req, res, next) => {
 });
 api.get('/orders/:id', async (req, res, next) => {
   try {
-    const order = await PrintOrder.findById(req.params.id).select(
+    const order = await PrintOrder.findOne({ $or: [{ orderCode: req.params.id.toUpperCase() }, ...(mongoose.Types.ObjectId.isValid(req.params.id) ? [{ _id: req.params.id }] : [])] }).select(
       '-storedName -razorpayPaymentId -razorpayOrderId',
     );
     if (!order) return res.status(404).json({ message: 'Order not found' });
     res.json({
-      orderId: order.id,
+      orderId: order.orderCode || order.id,
       paymentStatus: order.paymentStatus,
       printStatus: order.printStatus,
       amount: order.amount,
@@ -142,6 +142,8 @@ agent.get('/jobs/next', async (req, res, next) => {
       copies: order.copies,
       printType: order.printType,
       sides: order.sides,
+      pageSize: order.pageSize || 'A4',
+      orientation: order.orientation || 'PORTRAIT',
       pageRange: order.pageRange,
     });
   } catch (error) {
@@ -192,17 +194,17 @@ const admin = express.Router();
 admin.use(adminAuth);
 admin.get('/dashboard', async (req, res, next) => {
   try {
-    const [totalOrders, pending, failed, completed, paid] = await Promise.all([
+    const start = new Date(); start.setHours(0,0,0,0);
+    const [totalOrders, pending, failed, completed, paid, todayPaid, pendingRevenue] = await Promise.all([
       PrintOrder.countDocuments({ customerSubmitted: true }),
       PrintOrder.countDocuments({ printStatus: 'AWAITING_APPROVAL' }),
       PrintOrder.countDocuments({ printStatus: 'PRINT_FAILED' }),
       PrintOrder.countDocuments({ printStatus: 'PRINTED' }),
-      PrintOrder.aggregate([
-        { $match: { paymentStatus: { $in: ['PAID', 'CASH_PAID'] } } },
-        { $group: { _id: null, total: { $sum: '$amount' } } },
-      ]),
+      PrintOrder.aggregate([{ $match: { paymentStatus: { $in: ['PAID', 'CASH_PAID'] } } }, { $group: { _id: null, total: { $sum: '$amount' } } }]),
+      PrintOrder.aggregate([{ $match: { paymentStatus: { $in: ['PAID', 'CASH_PAID'] }, paidAt: { $gte: start } } }, { $group: { _id: null, total: { $sum: '$amount' } } }]),
+      PrintOrder.aggregate([{ $match: { paymentStatus: { $in: ['UPI_PENDING','CASH_PENDING'] } } }, { $group: { _id: null, total: { $sum: '$amount' } } }]),
     ]);
-    res.json({ totalOrders, pending, failed, completed, revenueRecent: paid[0]?.total || 0 });
+    res.json({ totalOrders, pending, failed, completed, revenueRecent: paid[0]?.total || 0, todayRevenue: todayPaid[0]?.total || 0, pendingRevenue: pendingRevenue[0]?.total || 0 });
   } catch (error) {
     next(error);
   }
@@ -212,7 +214,7 @@ admin.get('/orders', async (req, res, next) => {
     res.json(
       await PrintOrder.find({ customerSubmitted: true })
         .sort({ createdAt: -1 })
-        .limit(100)
+        .limit(500)
         .select('-storedName -razorpayPaymentId -razorpayOrderId'),
     );
   } catch (error) {
@@ -238,6 +240,15 @@ admin.post('/orders/:id/print', async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+admin.get('/orders/:id/file', async (req, res, next) => {
+  try { const order = await PrintOrder.findById(req.params.id); if (!order) return res.sendStatus(404); const file = path.join(cfg.uploadDir, order.storedName); if (!fs.existsSync(file)) return res.sendStatus(404); res.download(file, order.filename || 'document.pdf'); } catch (error) { next(error); }
+});
+admin.post('/orders/:id/reject', async (req, res, next) => {
+  try { const order = await PrintOrder.findById(req.params.id); if (!order) return res.sendStatus(404); if (order.printStatus === 'PRINTED') return res.status(400).json({message:'Printed orders cannot be rejected.'}); order.paymentStatus='REJECTED'; order.printStatus='REJECTED'; await order.save(); await PrintJob.deleteOne({orderId:order._id}); res.json({ok:true,message:'Order rejected.'}); } catch(error) { next(error); }
+});
+admin.post('/orders/:id/cancel', async (req, res, next) => {
+  try { const order = await PrintOrder.findById(req.params.id); if (!order) return res.sendStatus(404); if (order.printStatus === 'PRINTED') return res.status(400).json({message:'Printed orders cannot be cancelled.'}); order.printStatus='CANCELLED'; await order.save(); await PrintJob.deleteOne({orderId:order._id}); res.json({ok:true,message:'Order cancelled.'}); } catch(error) { next(error); }
 });
 admin.get('/pricing', async (req, res, next) => {
   try {

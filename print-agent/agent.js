@@ -38,10 +38,10 @@ async function once() {
       timeout: 120000,
     });
     fs.writeFileSync(file, response.data);
-    const options = { copies: Math.max(1, Math.min(50, Number(data.copies) || 1)) };
+    const options = { copies: Math.max(1, Math.min(50, Number(data.copies) || 1)), paperSize: data.pageSize || 'A4', orientation: String(data.orientation || 'PORTRAIT').toLowerCase(), monochrome: data.printType !== 'COLOR', duplex: data.sides === 'DOUBLE' };
     if (PRINTER) options.printer = PRINTER;
     if (data.pageRange && data.pageRange !== 'ALL') options.pages = data.pageRange;
-    // The Windows printer driver's defaults control colour and duplex options.
+    // The print agent passes the selected paper, orientation, colour and duplex preferences to the Windows print driver.
     await print(file, options);
     success = true;
     console.log(`Printed order ${data.orderId}`);

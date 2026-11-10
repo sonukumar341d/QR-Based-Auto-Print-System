@@ -55,6 +55,8 @@ async function createQuote(file, opts) {
   const selected = countRange(opts.pageRange, total);
   const copies = Math.max(1, Math.min(50, Number.parseInt(opts.copies || '1', 10) || 1));
   const sides = opts.sides === 'DOUBLE' ? 'DOUBLE' : 'SINGLE';
+  const pageSize = ['A4','A3','A5','LETTER','LEGAL'].includes(opts.pageSize) ? opts.pageSize : 'A4';
+  const orientation = opts.orientation === 'LANDSCAPE' ? 'LANDSCAPE' : 'PORTRAIT';
   const type = opts.type === 'COLOR' ? 'COLOR' : 'BW';
   const pricing = await getPricing();
   const rate = type === 'COLOR' ? pricing.color : pricing.bw;
@@ -66,11 +68,16 @@ async function createQuote(file, opts) {
   await fs.promises.writeFile(storedPath, file.buffer, { flag: 'wx' });
   let order;
   try {
+    const nextNumber = (await PrintOrder.countDocuments({})) + 1;
+    const orderCode = `SP${String(nextNumber).padStart(3, '0')}`;
     order = await PrintOrder.create({
+      orderCode,
       filename: path.basename(file.originalname),
       storedName,
       printType: type,
       sides,
+      pageSize,
+      orientation,
       pageRange: opts.pageRange || 'ALL',
       totalPages: total,
       selectedPages: selected,
@@ -84,27 +91,41 @@ async function createQuote(file, opts) {
     throw error;
   }
   return {
-    orderId: String(order._id),
+    orderId: order.orderCode || String(order._id),
     filename: order.filename,
     totalPages: total,
     selectedPages: selected,
     copies,
     printType: type,
     sides,
+    pageSize,
+    orientation,
     rate,
     amount,
   };
 }
 async function submitOrder(orderId, body) {
-  const order = await PrintOrder.findById(orderId);
+  const order = await PrintOrder.findOne({
+  $or: [
+    { orderCode: String(orderId).toUpperCase() },
+    ...(require('mongoose').Types.ObjectId.isValid(orderId)
+      ? [{ _id: orderId }]
+      : [])
+  ]
+});
   if (!order) throw clientError('Order not found.', 404);
   if (order.customerSubmitted) throw clientError('This order has already been submitted.');
   const method =
     body.paymentMethod === 'CASH' ? 'CASH' : body.paymentMethod === 'UPI' ? 'UPI' : null;
   if (!method) throw clientError('Please select UPI or Cash.');
+  const customerName = String(body.customerName || '').trim().slice(0, 80);
+  const customerMobile = String(body.customerMobile || '').replace(/\D/g, '').slice(0, 10);
+  if (!customerName || customerMobile.length !== 10) throw clientError('Enter customer name and valid 10-digit mobile number.');
   const utr = String(body.utr || '').trim();
   if (method === 'UPI' && utr.length < 6)
     throw clientError('After completing the UPI payment, enter a valid UTR / Transaction ID.');
+  order.customerName = customerName;
+  order.customerMobile = customerMobile;
   order.paymentMethod = method;
   order.utr = method === 'UPI' ? utr : '';
   order.customerSubmitted = true;
@@ -112,7 +133,7 @@ async function submitOrder(orderId, body) {
   order.printStatus = 'AWAITING_APPROVAL';
   await order.save();
   return {
-    orderId: String(order._id),
+    orderId: order.orderCode || String(order._id),
     paymentStatus: order.paymentStatus,
     printStatus: order.printStatus,
     message: 'Order submitted to the shop admin. Printing will begin after approval.',
