@@ -1,0 +1,23 @@
+{
+  "name": "qr-auto-print-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Root-level development tools for the QR Auto Print subsystems",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "install:all": "npm ci --prefix backend && npm ci --prefix print-agent",
+    "format:backend": "prettier --write \"backend/src/**/*.js\" \"backend/package.json\"",
+    "format:frontend": "prettier --write \"frontend/**/*.js\" \"frontend/**/*.html\" \"frontend/**/*.css\"",
+    "format:print-agent": "prettier --write \"print-agent/**/*.js\" \"print-agent/package.json\"",
+    "format": "npm run format:backend && npm run format:frontend && npm run format:print-agent",
+    "format:check:backend": "prettier --check \"backend/src/**/*.js\" \"backend/package.json\"",
+    "format:check:frontend": "prettier --check \"frontend/**/*.js\" \"frontend/**/*.html\" \"frontend/**/*.css\"",
+    "format:check:print-agent": "prettier --check \"print-agent/**/*.js\" \"print-agent/package.json\"",
+    "format:check": "npm run format:check:backend && npm run format:check:frontend && npm run format:check:print-agent"
+  },
+  "devDependencies": {
+    "prettier": "3.6.2"
+  }
+}

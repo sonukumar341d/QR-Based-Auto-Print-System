@@ -1,0 +1,58 @@
+services:
+  - type: web
+    name: sonu-cyber-qr-print-api
+    runtime: node
+    plan: starter
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: qr-print-uploads
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: PRINT_AGENT_TOKEN
+        sync: false
+      - key: FRONTEND_ORIGIN
+        value: https://sonu-cyber-qr-print-admin.onrender.com,https://sonu-cyber-qr-print-customer.onrender.com
+      - key: UPLOAD_DIR
+        value: /var/data/private-uploads
+      - key: MAX_FILE_MB
+        value: 20
+      - key: SHOP_NAME
+        value: Sonu Cyber Cafe
+      - key: SHOP_PUBLIC_URL
+        value: https://sonu-cyber-qr-print-customer.onrender.com/
+      - key: UPI_ID
+        sync: false
+      - key: UPI_NAME
+        value: Sonu Cyber Cafe
+      - key: PRICE_BW
+        value: 2
+      - key: PRICE_COLOR
+        value: 10
+      - key: MIN_ORDER_AMOUNT
+        value: 2
+
+  - type: web
+    name: sonu-cyber-qr-print-admin
+    runtime: static
+    rootDir: frontend/admin
+    buildCommand: ''
+    staticPublishPath: .
+
+  - type: web
+    name: sonu-cyber-qr-print-customer
+    runtime: static
+    rootDir: frontend/customer
+    buildCommand: ''
+    staticPublishPath: .
