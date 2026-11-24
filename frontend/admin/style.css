@@ -58,6 +58,8 @@ button,input,select{font:inherit}
 .btn-ghost:hover{background:var(--panel2)}
 .btn-danger{background:rgba(255,107,154,.1);border-color:rgba(255,107,154,.35);color:#ff9dbb}
 .btn-danger:hover{background:rgba(255,107,154,.18)}
+.btn-warning{background:rgba(242,193,78,.1);border-color:rgba(242,193,78,.35);color:#f2c14e}
+.btn-warning:hover{background:rgba(242,193,78,.18)}
 .btn-wide{width:100%;padding:14px}
 
 /* ---------- KPI strip (one joined panel, divided by hairlines) ---------- */

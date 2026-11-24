@@ -88,7 +88,10 @@ api.post('/orders/quote', upload.single('file'), async (req, res, next) => {
 });
 api.get('/orders/:id', async (req, res, next) => {
   try {
-    const order = await PrintOrder.findOne({ $or: [{ orderCode: req.params.id.toUpperCase() }, ...(mongoose.Types.ObjectId.isValid(req.params.id) ? [{ _id: req.params.id }] : [])] }).select(
+    const order = await PrintOrder.findOne({
+      $or: [{ orderCode: req.params.id.toUpperCase() }, ...(mongoose.Types.ObjectId.isValid(req.params.id) ? [{ _id: req.params.id }] : [])],
+      deletedAt: { $exists: false }
+    }).select(
       '-storedName -razorpayPaymentId -razorpayOrderId',
     );
     if (!order) return res.status(404).json({ message: 'Order not found' });
@@ -98,6 +101,13 @@ api.get('/orders/:id', async (req, res, next) => {
       printStatus: order.printStatus,
       amount: order.amount,
       filename: order.filename,
+      // New fields for customer tracking
+      estimatedPrintTime: order.estimatedPrintTime,
+      estimatedCompletionAt: order.estimatedCompletionAt,
+      queuePosition: order.queuePosition,
+      refundRequested: order.refundRequested,
+      refundStatus: order.refundStatus,
+      refundAmount: order.refundAmount,
     });
   } catch (error) {
     next(error);
@@ -111,6 +121,36 @@ api.post('/orders/submit/:id', async (req, res, next) => {
   }
 });
 
+api.post('/orders/:id/refund-request', async (req, res, next) => {
+  try {
+    const order = await PrintOrder.findOne({
+      $or: [{ orderCode: req.params.id.toUpperCase() }, ...(mongoose.Types.ObjectId.isValid(req.params.id) ? [{ _id: req.params.id }] : [])],
+      deletedAt: { $exists: false }
+    });
+    if (!order) return res.sendStatus(404);
+
+    const paid = ['PAID','CASH_PAID'].includes(order.paymentStatus);
+    const refundableStatuses = ['REJECTED','CANCELLED','PRINT_FAILED','AWAITING_APPROVAL'];
+    if (!paid || !refundableStatuses.includes(order.printStatus)) {
+      return res.status(400).json({message:'Order is not eligible for refund.'});
+    }
+    if (order.refundRequested) {
+      return res.status(400).json({message:'Refund already requested.'});
+    }
+
+    order.refundRequested = true;
+    order.refundRequestedAt = new Date();
+    order.refundReason = String(req.body.reason || '').slice(0, 500);
+    order.refundStatus = 'REQUESTED';
+    order.refundAmount = order.amount;
+    await order.save();
+
+    res.json({ok:true,message:'Refund request submitted. Admin will review.'});
+  } catch (error) {
+    next(error);
+  }
+});
+
 const agent = express.Router();
 agent.use(agentAuth);
 agent.get('/jobs/next', async (req, res, next) => {
@@ -118,7 +158,7 @@ agent.get('/jobs/next', async (req, res, next) => {
     const job = await PrintJob.findOneAndUpdate(
       { status: 'QUEUED' },
       {
-        $set: { status: 'PRINTING', claimedAt: new Date(), claimedBy: 'local-agent' },
+        $set: { status: 'PRINTING', claimedAt: new Date(), claimedBy: 'local-agent', startedAt: new Date() },
         $inc: { attempts: 1 },
       },
       { new: true, sort: { createdAt: 1 } },
@@ -174,14 +214,25 @@ agent.post('/jobs/:id/result', async (req, res, next) => {
 
     const order = await PrintOrder.findById(job.orderId);
     const success = req.body.success === true;
+    const now = new Date();
     job.status = success ? 'PRINTED' : 'FAILED';
-    job.completedAt = new Date();
+    job.completedAt = now;
+    if (job.startedAt) {
+      job.actualDuration = Math.round((now - job.startedAt) / 60000); // minutes
+    }
     await job.save();
     if (order) {
       order.printStatus = success ? 'PRINTED' : 'PRINT_FAILED';
       order.failureReason = String(req.body.message || '').slice(0, 500);
-      if (success) order.printedAt = new Date();
+      if (success) order.printedAt = now;
       await order.save();
+
+      // Update queue positions after job completes
+      const queuedOrders = await PrintOrder.find({ printStatus: 'QUEUED', deletedAt: { $exists: false } }).sort({ createdAt: 1 });
+      for (let i = 0; i < queuedOrders.length; i++) {
+        queuedOrders[i].queuePosition = i + 1;
+        await queuedOrders[i].save();
+      }
     }
     res.json({ updated: true });
   } catch (error) {
@@ -195,14 +246,15 @@ admin.use(adminAuth);
 admin.get('/dashboard', async (req, res, next) => {
   try {
     const start = new Date(); start.setHours(0,0,0,0);
+    const baseQuery = { customerSubmitted: true, deletedAt: { $exists: false } };
     const [totalOrders, pending, failed, completed, paid, todayPaid, pendingRevenue] = await Promise.all([
-      PrintOrder.countDocuments({ customerSubmitted: true }),
-      PrintOrder.countDocuments({ printStatus: 'AWAITING_APPROVAL' }),
-      PrintOrder.countDocuments({ printStatus: 'PRINT_FAILED' }),
-      PrintOrder.countDocuments({ printStatus: 'PRINTED' }),
-      PrintOrder.aggregate([{ $match: { paymentStatus: { $in: ['PAID', 'CASH_PAID'] } } }, { $group: { _id: null, total: { $sum: '$amount' } } }]),
-      PrintOrder.aggregate([{ $match: { paymentStatus: { $in: ['PAID', 'CASH_PAID'] }, paidAt: { $gte: start } } }, { $group: { _id: null, total: { $sum: '$amount' } } }]),
-      PrintOrder.aggregate([{ $match: { paymentStatus: { $in: ['UPI_PENDING','CASH_PENDING'] } } }, { $group: { _id: null, total: { $sum: '$amount' } } }]),
+      PrintOrder.countDocuments(baseQuery),
+      PrintOrder.countDocuments({ ...baseQuery, printStatus: 'AWAITING_APPROVAL' }),
+      PrintOrder.countDocuments({ ...baseQuery, printStatus: 'PRINT_FAILED' }),
+      PrintOrder.countDocuments({ ...baseQuery, printStatus: 'PRINTED' }),
+      PrintOrder.aggregate([{ $match: { ...baseQuery, paymentStatus: { $in: ['PAID', 'CASH_PAID'] } } }, { $group: { _id: null, total: { $sum: '$amount' } } }]),
+      PrintOrder.aggregate([{ $match: { ...baseQuery, paymentStatus: { $in: ['PAID', 'CASH_PAID'] }, paidAt: { $gte: start } } }, { $group: { _id: null, total: { $sum: '$amount' } } }]),
+      PrintOrder.aggregate([{ $match: { ...baseQuery, paymentStatus: { $in: ['UPI_PENDING','CASH_PENDING'] } } }, { $group: { _id: null, total: { $sum: '$amount' } } }]),
     ]);
     res.json({ totalOrders, pending, failed, completed, revenueRecent: paid[0]?.total || 0, todayRevenue: todayPaid[0]?.total || 0, pendingRevenue: pendingRevenue[0]?.total || 0 });
   } catch (error) {
@@ -211,8 +263,11 @@ admin.get('/dashboard', async (req, res, next) => {
 });
 admin.get('/orders', async (req, res, next) => {
   try {
+    const includeDeleted = req.query.includeDeleted === 'true';
+    const query = { customerSubmitted: true };
+    if (!includeDeleted) query.deletedAt = { $exists: false };
     res.json(
-      await PrintOrder.find({ customerSubmitted: true })
+      await PrintOrder.find(query)
         .sort({ createdAt: -1 })
         .limit(500)
         .select('-storedName -razorpayPaymentId -razorpayOrderId'),
@@ -223,33 +278,88 @@ admin.get('/orders', async (req, res, next) => {
 });
 admin.post('/orders/:id/approve', async (req, res, next) => {
   try {
-    const order = await svc.approveOrder(req.params.id);
-    res.json({ ok: true, paymentStatus: order.paymentStatus, printStatus: order.printStatus });
+    const order = await PrintOrder.findOne({ _id: req.params.id, deletedAt: { $exists: false } });
+    if (!order) return res.sendStatus(404);
+    const updated = await svc.approveOrder(req.params.id);
+    res.json({ ok: true, paymentStatus: updated.paymentStatus, printStatus: updated.printStatus });
   } catch (error) {
     next(error);
   }
 });
 admin.post('/orders/:id/print', async (req, res, next) => {
   try {
-    const order = await svc.queueManualPrint(req.params.id);
+    const order = await PrintOrder.findOne({ _id: req.params.id, deletedAt: { $exists: false } });
+    if (!order) return res.sendStatus(404);
+    const updated = await svc.queueManualPrint(req.params.id);
+
+    // Update queue position for all queued orders
+    const queuedOrders = await PrintOrder.find({ printStatus: 'QUEUED', deletedAt: { $exists: false } }).sort({ createdAt: 1 });
+    for (let i = 0; i < queuedOrders.length; i++) {
+      queuedOrders[i].queuePosition = i + 1;
+      await queuedOrders[i].save();
+    }
+
     res.json({
       ok: true,
       message: 'Print job added to the queue.',
-      printStatus: order.printStatus,
+      printStatus: updated.printStatus,
+      queuePosition: updated.queuePosition,
     });
   } catch (error) {
     next(error);
   }
 });
 admin.get('/orders/:id/file', async (req, res, next) => {
-  try { const order = await PrintOrder.findById(req.params.id); if (!order) return res.sendStatus(404); const file = path.join(cfg.uploadDir, order.storedName); if (!fs.existsSync(file)) return res.sendStatus(404); res.download(file, order.filename || 'document.pdf'); } catch (error) { next(error); }
+  try { const order = await PrintOrder.findOne({ _id: req.params.id, deletedAt: { $exists: false } }); if (!order) return res.sendStatus(404); const file = path.join(cfg.uploadDir, order.storedName); if (!fs.existsSync(file)) return res.sendStatus(404); res.download(file, order.filename || 'document.pdf'); } catch (error) { next(error); }
 });
 admin.post('/orders/:id/reject', async (req, res, next) => {
-  try { const order = await PrintOrder.findById(req.params.id); if (!order) return res.sendStatus(404); if (order.printStatus === 'PRINTED') return res.status(400).json({message:'Printed orders cannot be rejected.'}); order.paymentStatus='REJECTED'; order.printStatus='REJECTED'; await order.save(); await PrintJob.deleteOne({orderId:order._id}); res.json({ok:true,message:'Order rejected.'}); } catch(error) { next(error); }
+  try { const order = await PrintOrder.findOne({ _id: req.params.id, deletedAt: { $exists: false } }); if (!order) return res.sendStatus(404); if (order.printStatus === 'PRINTED') return res.status(400).json({message:'Printed orders cannot be rejected.'}); order.paymentStatus='REJECTED'; order.printStatus='REJECTED'; await order.save(); await PrintJob.deleteOne({orderId:order._id}); res.json({ok:true,message:'Order rejected.'}); } catch(error) { next(error); }
 });
 admin.post('/orders/:id/cancel', async (req, res, next) => {
-  try { const order = await PrintOrder.findById(req.params.id); if (!order) return res.sendStatus(404); if (order.printStatus === 'PRINTED') return res.status(400).json({message:'Printed orders cannot be cancelled.'}); order.printStatus='CANCELLED'; await order.save(); await PrintJob.deleteOne({orderId:order._id}); res.json({ok:true,message:'Order cancelled.'}); } catch(error) { next(error); }
+  try { const order = await PrintOrder.findOne({ _id: req.params.id, deletedAt: { $exists: false } }); if (!order) return res.sendStatus(404); if (order.printStatus === 'PRINTED') return res.status(400).json({message:'Printed orders cannot be cancelled.'}); order.printStatus='CANCELLED'; await order.save(); await PrintJob.deleteOne({orderId:order._id}); res.json({ok:true,message:'Order cancelled.'}); } catch(error) { next(error); }
 });
+
+admin.post('/orders/:id/refund', async (req, res, next) => {
+  try {
+    const order = await PrintOrder.findById(req.params.id);
+    if (!order) return res.sendStatus(404);
+
+    const paid = ['PAID','CASH_PAID'].includes(order.paymentStatus);
+    const refundableStatuses = ['REJECTED','CANCELLED','PRINT_FAILED','AWAITING_APPROVAL'];
+    if (!paid || !refundableStatuses.includes(order.printStatus)) {
+      return res.status(400).json({message:'Order is not eligible for refund. Must be paid and rejected/cancelled/failed/awaiting approval.'});
+    }
+
+    if (order.refundRequested) {
+      return res.status(400).json({message:'Refund already requested for this order.'});
+    }
+
+    order.refundRequested = true;
+    order.refundRequestedAt = new Date();
+    order.refundReason = String(req.body.reason || '').slice(0, 500);
+    order.refundStatus = 'REQUESTED';
+    order.refundAmount = order.amount;
+    await order.save();
+
+    res.json({ok:true,message:'Refund request submitted for admin approval.'});
+  } catch(error) { next(error); }
+});
+
+admin.delete('/orders/clear-all', async (req, res, next) => {
+  try {
+    const now = new Date();
+    await PrintOrder.updateMany(
+      { deletedAt: { $exists: false } },
+      { $set: { deletedAt: now, deletedBy: 'admin-bulk', deleteReason: 'Bulk delete via admin dashboard' } }
+    );
+    await PrintJob.updateMany(
+      { deletedAt: { $exists: false } },
+      { $set: { deletedAt: now, deletedBy: 'admin-bulk', deleteReason: 'Bulk delete via admin dashboard' } }
+    );
+    res.json({ok:true,message:'All orders soft-deleted (marked as deleted).'});
+  } catch(error) { next(error); }
+});
+
 admin.get('/pricing', async (req, res, next) => {
   try {
     res.json(await svc.getPricing());

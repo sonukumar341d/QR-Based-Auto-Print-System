@@ -62,6 +62,12 @@ async function createQuote(file, opts) {
   const rate = type === 'COLOR' ? pricing.color : pricing.bw;
   const impressions = selected * copies;
   const amount = Math.max(pricing.minimum, impressions * rate);
+
+  // Estimate print time: ~20 pages/min for BW, ~12 pages/min for COLOR (adjustable)
+  const ppm = type === 'COLOR' ? 12 : 20;
+  const estimatedPrintTime = Math.ceil(impressions / ppm); // minutes
+  const estimatedCompletionAt = new Date(Date.now() + estimatedPrintTime * 60 * 1000);
+
   await fs.promises.mkdir(cfg.uploadDir, { recursive: true });
   const storedName = crypto.randomUUID() + '.pdf';
   const storedPath = path.join(cfg.uploadDir, storedName);
@@ -85,6 +91,8 @@ async function createQuote(file, opts) {
       printablePages: impressions,
       rate,
       amount,
+      estimatedPrintTime,
+      estimatedCompletionAt,
     });
   } catch (error) {
     await fs.promises.unlink(storedPath);
@@ -102,6 +110,8 @@ async function createQuote(file, opts) {
     orientation,
     rate,
     amount,
+    estimatedPrintTime,
+    estimatedCompletionAt,
   };
 }
 async function submitOrder(orderId, body) {
@@ -140,9 +150,21 @@ async function submitOrder(orderId, body) {
   };
 }
 async function queuePrintJob(orderId) {
+  const order = await PrintOrder.findById(orderId);
+  const ppm = order?.printType === 'COLOR' ? 12 : 20;
+  const estimatedDuration = order ? Math.ceil((order.printablePages || 0) / ppm) : 0;
   await PrintJob.updateOne(
     { orderId },
-    { $set: { status: 'QUEUED', claimedAt: null, completedAt: null }, $setOnInsert: { orderId } },
+    {
+      $set: {
+        status: 'QUEUED',
+        claimedAt: null,
+        completedAt: null,
+        estimatedDuration,
+        printerSpeed: ppm
+      },
+      $setOnInsert: { orderId }
+    },
     { upsert: true },
   );
 }
@@ -176,6 +198,14 @@ async function queueManualPrint(orderId) {
   order.printStatus = 'QUEUED';
   await order.save();
   await queuePrintJob(order._id);
+
+  // Update queue positions for all queued orders
+  const queuedOrders = await PrintOrder.find({ printStatus: 'QUEUED' }).sort({ createdAt: 1 });
+  for (let i = 0; i < queuedOrders.length; i++) {
+    queuedOrders[i].queuePosition = i + 1;
+    await queuedOrders[i].save();
+  }
+
   return order;
 }
 async function qrPng() {

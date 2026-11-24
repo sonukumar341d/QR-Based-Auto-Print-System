@@ -47,6 +47,25 @@ const orderSchema = new mongoose.Schema(
     createdAt: { type: Date, default: Date.now },
     paidAt: Date,
     printedAt: Date,
+
+    // Refund tracking fields
+    refundRequested: { type: Boolean, default: false },
+    refundRequestedAt: Date,
+    refundReason: String,
+    refundStatus: { type: String, enum: ['REQUESTED', 'APPROVED', 'REJECTED', 'PROCESSED'], default: null },
+    refundAmount: Number,
+    refundProcessedAt: Date,
+    refundApprovedBy: String,
+
+    // Time estimation fields
+    estimatedPrintTime: Number, // in minutes
+    estimatedCompletionAt: Date,
+    queuePosition: Number,
+
+    // Soft delete fields
+    deletedAt: Date,
+    deletedBy: String,
+    deleteReason: String,
   },
   { timestamps: false },
 );
@@ -59,6 +78,12 @@ const printJobSchema = new mongoose.Schema(
     claimedAt: Date,
     completedAt: Date,
     attempts: { type: Number, default: 0 },
+
+    // Time estimation fields
+    estimatedDuration: Number, // in minutes
+    actualDuration: Number, // in minutes
+    startedAt: Date,
+    printerSpeed: Number, // pages per minute
   },
   { timestamps: true },
 );

@@ -66,12 +66,14 @@
       const upiPending = order.paymentStatus === 'UPI_PENDING';
       const cashPending = order.paymentStatus === 'CASH_PENDING';
       const paid = ['PAID','CASH_PAID'].includes(order.paymentStatus);
+      const refundEligible = paid && ['REJECTED','CANCELLED','PRINT_FAILED','AWAITING_APPROVAL'].includes(order.printStatus);
       const actions = [
         `<a class="btn btn-secondary" href="${API}/admin/orders/${encodeURIComponent(order._id)}/file" data-download="${escapeHtml(order._id)}">Download PDF</a>`,
         (upiPending || cashPending) ? `<button class="btn btn-primary" data-action="approve" data-id="${escapeHtml(order._id)}">${upiPending ? 'Verify UPI' : 'Approve Cash'}</button>` : '',
         (paid && ['READY_TO_PRINT','PRINT_FAILED'].includes(order.printStatus)) ? `<button class="btn btn-secondary" data-action="print" data-id="${escapeHtml(order._id)}">Add to queue</button>` : '',
         (!['PRINTED','CANCELLED','REJECTED'].includes(order.printStatus)) ? `<button class="btn btn-danger" data-action="cancel" data-id="${escapeHtml(order._id)}">Cancel</button>` : '',
-        (upiPending || cashPending) ? `<button class="btn btn-danger" data-action="reject" data-id="${escapeHtml(order._id)}">Reject</button>` : ''
+        (upiPending || cashPending) ? `<button class="btn btn-danger" data-action="reject" data-id="${escapeHtml(order._id)}">Reject</button>` : '',
+        refundEligible ? `<button class="btn btn-warning" data-action="refund" data-id="${escapeHtml(order._id)}">Refund</button>` : ''
       ].filter(Boolean).join('');
       return `<tr>
         <td><strong class="order-id">${escapeHtml(String(order.orderCode || order._id).toUpperCase())}</strong><small>${escapeHtml(order.customerName || 'Customer')} · ${escapeHtml(order.customerMobile || 'Mobile not given')}</small><small>${new Date(order.createdAt).toLocaleString()}</small></td>
@@ -168,6 +170,21 @@
     const blob = new Blob([csv],{type:'text/csv;charset=utf-8'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`sonu-cyber-daily-report-${new Date().toISOString().slice(0,10)}.csv`; a.click(); URL.revokeObjectURL(url);
   });
 
+  $('clearAllOrders')?.addEventListener('click', async () => {
+    if (!confirm('⚠️ This will SOFT DELETE all orders (mark as deleted). This cannot be undone easily. Are you sure?')) return;
+    if (!confirm('⚠️⚠️ FINAL CONFIRMATION: Delete ALL orders in the database?')) return;
+    $('clearAllOrders').disabled = true;
+    try {
+      const result = await api('/admin/orders/clear-all', {method:'DELETE'}, 'Could not clear orders.');
+      $('saved').textContent = result.message || 'All orders marked as deleted.';
+      await refreshDashboard();
+    } catch (error) {
+      $('saved').textContent = error.message;
+    } finally {
+      $('clearAllOrders').disabled = false;
+    }
+  });
+
   ['orderSearch','paymentFilter','printFilter'].forEach(id => $(id).addEventListener(id === 'orderSearch' ? 'input' : 'change', renderOrders));
   ['bw','color','minimum'].forEach(id => $(id).addEventListener('input', () => { pricingDirty = true; }));
 
@@ -180,9 +197,30 @@
     }
     const button = event.target.closest('button[data-action]');
     if (!button) return;
+    const action = button.dataset.action;
+    const orderId = button.dataset.id;
+
+    if (action === 'refund') {
+      const reason = prompt('Refund reason (required):', 'Customer requested refund');
+      if (!reason) {
+        $('saved').textContent = 'Refund cancelled - no reason provided.';
+        return;
+      }
+      button.disabled = true;
+      try {
+        const result = await api(`/admin/orders/${encodeURIComponent(orderId)}/refund`, {method:'POST', body:JSON.stringify({reason})}, 'Refund request failed.');
+        $('saved').textContent = result.message || 'Refund processed successfully.';
+        await refreshDashboard();
+      } catch (error) {
+        $('saved').textContent = error.message;
+        button.disabled = false;
+      }
+      return;
+    }
+
     button.disabled = true;
     try {
-      const result = await api(`/admin/orders/${encodeURIComponent(button.dataset.id)}/${button.dataset.action}`, {method:'POST'}, 'Order action failed.');
+      const result = await api(`/admin/orders/${encodeURIComponent(orderId)}/${action}`, {method:'POST'}, 'Order action failed.');
       $('saved').textContent = result.message || 'Order updated successfully.';
       await refreshDashboard();
     } catch (error) {
