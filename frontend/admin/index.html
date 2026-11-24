@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a0c10">
+  <title>Sonu Cyber Cafe · Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#">
+      <span class="brand-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><path d="M12 1.5v7M12 15.5v7M1.5 12h7M15.5 12h7"/></svg></span>
+      <span><b>Sonu Cyber</b><small>Print desk</small></span>
+    </a>
+    <div class="top-actions"><span id="connectionState" class="connection">● Offline</span><button id="logout" class="btn btn-ghost" type="button">Log out</button></div>
+  </header>
+
+  <main class="shell">
+    <section id="login" class="login-wrap">
+      <div class="login-card">
+        <div class="login-icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><path d="M12 1.5v7M12 15.5v7M1.5 12h7M15.5 12h7"/></svg></div>
+        <h1>Admin sign in</h1>
+        <p class="muted">Check payments, approve documents and keep the print queue moving.</p>
+        <form id="loginForm">
+          <label>Username<input id="user" autocomplete="username" placeholder="Enter admin username" required></label>
+          <label>Password<input id="pass" type="password" autocomplete="current-password" placeholder="Enter password" required></label>
+          <button id="signin" class="btn btn-primary btn-wide" type="submit">Sign in</button>
+        </form>
+        <p id="error" class="form-message" role="status"></p>
+        <small class="secure-note">Protected admin workspace · Secure connection</small>
+      </div>
+    </section>
+
+    <div id="app" class="hidden">
+      <section class="page-heading">
+        <div><h1>Today at the print desk</h1><p class="muted">Orders, payments and revenue for your shop, live.</p></div>
+        <div class="heading-actions"><button id="dailyReport" class="btn btn-secondary" type="button">↓ Daily report CSV</button><button id="refreshNow" class="btn btn-secondary" type="button">↻ Refresh now</button><button id="clearAllOrders" class="btn btn-danger" type="button">🗑 Clear all orders</button></div>
+      </section>
+
+      <section id="stats" class="stats" aria-live="polite"></section>
+      <section class="dashboard-tools"><button id="clearDashboard" class="btn btn-secondary" type="button">Clear dashboard view</button><small>Hides the summary on this device only. Orders and database history are never deleted.</small></section>
+
+      <section class="panel">
+        <div class="section-heading"><div><h2>Customer orders</h2><p class="muted">Verify payment before sending a document to print.</p></div><span id="orderCount" class="count-pill">0 orders</span></div>
+        <div class="filters">
+          <input id="orderSearch" type="search" placeholder="Search order, file or UTR…" aria-label="Search orders">
+          <select id="paymentFilter" aria-label="Filter payment"><option value="ALL">All payments</option><option>UPI_PENDING</option><option>CASH_PENDING</option><option>PAID</option><option>CASH_PAID</option><option>REJECTED</option></select>
+          <select id="printFilter" aria-label="Filter print status"><option value="ALL">All print statuses</option><option>AWAITING_APPROVAL</option><option>QUEUED</option><option>PRINTING</option><option>PRINTED</option><option>PRINT_FAILED</option></select>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Order / Customer</th><th>Document</th><th>Amount</th><th>Payment / UTR</th><th>Print status</th><th>PDF / Actions</th></tr></thead><tbody id="rows"><tr><td colspan="6" class="empty-state">Sign in to load orders.</td></tr></tbody></table></div>
+        <p class="table-note">Check every UPI payment in your bank or UPI app. A submitted UTR is not proof of payment.</p>
+      </section>
+
+      <div class="bottom-grid">
+        <section class="panel">
+          <div class="section-heading"><div><h2>Printing rates</h2><p class="muted">Changes apply to new quotes immediately.</p></div></div>
+          <div class="price-grid">
+            <label>Black &amp; white <span>₹ / impression</span><input id="bw" type="number" min="0" step=".5"></label>
+            <label>Colour <span>₹ / impression</span><input id="color" type="number" min="0" step=".5"></label>
+            <label>Minimum order <span>₹</span><input id="minimum" type="number" min="0" step=".5"></label>
+          </div>
+          <button id="save" class="btn btn-primary" type="button">Save pricing</button><p id="saved" class="form-message" role="status"></p>
+        </section>
+        <section class="panel qr-panel">
+          <div><h2>Shop QR code</h2><p class="muted">Customers scan this to open your upload page.</p><a id="qrDownload" class="btn btn-secondary" download="sonu-cyber-qr.png">Download QR</a></div>
+          <img id="qr" width="150" alt="Sonu Cyber customer QR code">
+        </section>
+      </div>
+    </div>
+    <footer>Sonu Cyber Cafe <span>·</span> Print management workspace</footer>
+  </main>
+
+  <script src="config.js?v=4"></script>
+  <script src="app.js?v=11"></script>
+</body>
+</html>

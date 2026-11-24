@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a0c10">
+  <title>Sonu Cyber Cafe · Online Printing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=10">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><path d="M12 1.5v7M12 15.5v7M1.5 12h7M15.5 12h7"/></svg></span>
+    <div><b id="shopName">Sonu Cyber Cafe</b><small>Online printing</small></div>
+  </div>
+  <span class="secure">● Secure PDF upload</span>
+</header>
+
+<main>
+  <section class="hero">
+    <svg class="hero-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=".6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2.5"/><path d="M12 .5v7M12 16.5v7M.5 12h7M16.5 12h7"/></svg>
+    <h1>Print smarter.<br>Skip the queue.</h1>
+    <p class="muted">Upload your PDF, review every page, confirm the price and track your order live.</p>
+    <ol class="flow" aria-label="How printing works"><li><i>1</i>Upload</li><li><i>2</i>Review</li><li><i>3</i>Pay</li><li><i>4</i>Collect</li></ol>
+  </section>
+
+  <section class="card">
+    <div class="step"><i>1</i><span>Upload your document</span></div>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="application/pdf">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      <strong>Choose PDF file</strong>
+      <small>or drag and drop · PDF only</small>
+      <span id="fileName"></span>
+    </label>
+    <div id="pdfReview" class="pdf-review hidden"><div><b>PDF preview</b><small id="pdfMeta"></small></div><iframe id="pdfFrame" title="PDF preview"></iframe></div>
+
+    <div class="step gap-top"><i>2</i><span>Choose print options</span></div>
+    <div class="grid">
+      <label>Print type<select id="type"><option value="BW">Black &amp; White</option><option value="COLOR">Colour</option></select></label>
+      <label>Paper size<select id="pageSize"><option>A4</option><option>A3</option><option>A5</option><option>LETTER</option><option>LEGAL</option></select></label>
+      <label>Orientation<select id="orientation"><option value="PORTRAIT">Portrait</option><option value="LANDSCAPE">Landscape</option></select></label>
+      <label>Print sides<select id="sides"><option value="SINGLE">Single-sided</option><option value="DOUBLE">Double-sided</option></select></label>
+      <label>Copies<input id="copies" type="number" min="1" max="50" value="1"></label>
+      <label>Page selection<input id="range" value="ALL" placeholder="ALL or 1-3,5"></label>
+      <label>Your name<input id="customerName" maxlength="80" placeholder="Enter full name" autocomplete="name"></label>
+      <label>Mobile number<input id="customerMobile" type="tel" maxlength="10" inputmode="numeric" placeholder="10-digit mobile" autocomplete="tel"></label>
+    </div>
+    <button class="primary" id="quoteBtn" type="button">Calculate price</button>
+    <div id="quote" class="quote hidden"></div>
+    <div id="status" role="status"></div>
+  </section>
+
+  <section class="card history-card">
+    <div class="section-heading"><div><h2>Track your order</h2><p class="muted">Enter your SP order ID.</p></div></div>
+    <div class="track-form"><input id="trackOrderId" placeholder="e.g. SP001"><button class="btn-secondary" id="searchOrder" type="button">Search order</button></div>
+    <div id="trackResult" role="status"></div>
+    <div class="section-heading"><div><h2>Order history</h2><p class="muted">Orders placed on this browser appear here.</p></div><div class="heading-actions"><button class="btn-secondary" id="refreshHistory" type="button">↻ Refresh</button><button class="btn-ghost" id="clearHistory" type="button">🗑 Clear history</button></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Order ID</th><th>Placed</th><th>Amount</th><th>Payment</th><th>Print status</th></tr></thead><tbody id="historyRows"><tr><td colspan="5" class="empty-state">No orders yet.</td></tr></tbody></table></div>
+  </section>
+
+  <section class="how">
+    <h2>How it works</h2>
+    <div class="steps">
+      <div><b>1</b><strong>Upload &amp; review</strong><small>Preview your PDF</small></div>
+      <div><b>2</b><strong>Pay &amp; submit</strong><small>UPI QR + UTR</small></div>
+      <div><b>3</b><strong>Track &amp; collect</strong><small>Live order status</small></div>
+    </div>
+  </section>
+</main>
+
+<footer>Sonu Cyber Cafe · Estimated delivery: usually 15–30 minutes after approval. Actual time may vary with queue.</footer>
+<script src="config.js?v=3"></script><script src="app.js?v=13"></script>
+</body>
+</html>
